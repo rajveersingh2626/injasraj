@@ -332,6 +332,9 @@ describe('WhiteboardStage Component (LearnCube Portrait Document Stage & Floatin
     const stage = screen.getByTestId('whiteboard-stage');
     expect(stage.className).toContain('safe-area-inset-top');
     expect(stage.className).toContain('safe-area-inset-bottom');
+    expect(stage.className).toContain('max-h-[100dvh]');
+    const canvas = screen.getByTestId('whiteboard-canvas');
+    expect(canvas.style.touchAction).toBe('none');
   });
 
   it('defaults active tool to select/cursor tool on load to prevent accidental stray marks', () => {

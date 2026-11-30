@@ -21,6 +21,7 @@ import {
   Star,
   Sigma,
   ChevronDown,
+  MoreHorizontal,
 } from 'lucide-react';
 import { WhiteboardToolType, StrokeProperties } from '../../types/whiteboard';
 import { ColorStrokePopover } from './ColorStrokePopover';
@@ -76,12 +77,29 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
   const [isColorPopoverOpen, setIsColorPopoverOpen] = useState(false);
   const [isShapesMenuOpen, setIsShapesMenuOpen] = useState(false);
   const [isDrawingMenuOpen, setIsDrawingMenuOpen] = useState(false);
+  const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(false);
   const [selectedDrawingTool, setSelectedDrawingTool] = useState<WhiteboardToolType>('pen');
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1024
+  );
   const shapesMenuRef = useRef<HTMLDivElement>(null);
   const drawingMenuRef = useRef<HTMLDivElement>(null);
+  const actionsMenuRef = useRef<HTMLDivElement>(null);
   const colorContainerRef = useRef<HTMLDivElement>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggeredRef = useRef(false);
+
+  const isCompactViewport = viewportWidth < 768;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => {
+      setViewportWidth(window.innerWidth);
+    };
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   // Sync selectedDrawingTool when activeTool changes to a drawing tool externally
   useEffect(() => {
@@ -101,7 +119,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
 
   // Close menus when clicking outside or pressing Escape
   useEffect(() => {
-    if (!isShapesMenuOpen && !isDrawingMenuOpen) return;
+    if (!isShapesMenuOpen && !isDrawingMenuOpen && !isActionsMenuOpen) return;
 
     const handlePointerDown = (e: MouseEvent | TouchEvent) => {
       const target = e.target as Node;
@@ -111,12 +129,16 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
       if (isDrawingMenuOpen && drawingMenuRef.current && !drawingMenuRef.current.contains(target)) {
         setIsDrawingMenuOpen(false);
       }
+      if (isActionsMenuOpen && actionsMenuRef.current && !actionsMenuRef.current.contains(target)) {
+        setIsActionsMenuOpen(false);
+      }
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsShapesMenuOpen(false);
         setIsDrawingMenuOpen(false);
+        setIsActionsMenuOpen(false);
       }
     };
 
@@ -129,7 +151,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
       document.removeEventListener('touchstart', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isShapesMenuOpen, isDrawingMenuOpen]);
+  }, [isShapesMenuOpen, isDrawingMenuOpen, isActionsMenuOpen]);
 
   const isToolAllowed = (tool: WhiteboardToolType) => {
     if (readOnly) return tool === 'select' || tool === 'pan';
@@ -183,6 +205,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
     transition: `transform 160ms ${emilSpringEasing}, background 160ms ease, border-color 160ms ease, color 160ms ease`,
     touchAction: 'manipulation',
   };
+  const touchTargetClass = 'w-11 h-11 lg:w-9 lg:h-9';
 
   const getToolButtonClass = (tool: WhiteboardToolType) => {
     const isActive = activeTool === tool;
@@ -208,6 +231,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
       onMouseDown={(e) => e.stopPropagation()}
       className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 p-1.5 rounded-2xl border border-stone-800 bg-stone-900/95 backdrop-blur-[16px] select-none text-stone-200 shadow-2xl max-w-[calc(100vw-2rem)] overflow-visible ${className}`}
       style={{
+        bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
         boxShadow:
           'inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 32px -4px rgba(0, 0, 0, 0.48)',
       }}
@@ -222,7 +246,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
         data-active={activeTool === 'select'}
         title="Select (V)"
         style={baseButtonStyle}
-        className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
+        className={`${touchTargetClass} rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
           'select'
         )}`}
       >
@@ -239,7 +263,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
         data-active={activeTool === 'pan'}
         title="Pan (H)"
         style={baseButtonStyle}
-        className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
+        className={`${touchTargetClass} rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
           'pan'
         )}`}
       >
@@ -265,7 +289,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
           data-subtool={effectiveDrawingTool}
           title={`${activeDrawingDef.label} (P)`}
           style={baseButtonStyle}
-          className={`h-9 pl-2.5 pr-1 rounded-l-xl flex items-center justify-center border border-r-0 cursor-pointer active:scale-[0.97] ${
+          className={`h-11 lg:h-9 min-w-[44px] lg:min-w-0 pl-2.5 pr-1 rounded-l-xl flex items-center justify-center border border-r-0 cursor-pointer active:scale-[0.97] ${
             !isAnyDrawingAllowed
               ? 'opacity-30 cursor-not-allowed pointer-events-none text-zinc-500 border-transparent'
               : isDrawingActive
@@ -283,6 +307,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
             setIsDrawingMenuOpen((prev) => !prev);
             setIsShapesMenuOpen(false);
             setIsColorPopoverOpen(false);
+            setIsActionsMenuOpen(false);
           }}
           disabled={!isAnyDrawingAllowed}
           aria-label="Drawing tool options"
@@ -291,7 +316,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
           data-testid="tool-drawing-chevron"
           title="Switch drawing tool"
           style={baseButtonStyle}
-          className={`h-9 px-1 rounded-r-xl flex items-center justify-center border border-l-0 cursor-pointer active:scale-[0.97] ${
+          className={`h-11 lg:h-9 min-w-[24px] lg:min-w-0 px-1 rounded-r-xl flex items-center justify-center border border-l-0 cursor-pointer active:scale-[0.97] ${
             !isAnyDrawingAllowed
               ? 'opacity-30 cursor-not-allowed pointer-events-none text-zinc-500 border-transparent'
               : isDrawingActive
@@ -358,7 +383,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
         data-active={activeTool === 'eraser'}
         title="Eraser (E)"
         style={baseButtonStyle}
-        className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
+        className={`${touchTargetClass} rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
           'eraser'
         )}`}
       >
@@ -373,6 +398,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
             setIsShapesMenuOpen((prev) => !prev);
             setIsDrawingMenuOpen(false);
             setIsColorPopoverOpen(false);
+            setIsActionsMenuOpen(false);
           }}
           disabled={!SHAPE_TOOLS.some((s) => isToolAllowed(s.tool))}
           aria-label="Shapes menu"
@@ -382,7 +408,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
           data-active={isShapeActive}
           title="Shapes"
           style={baseButtonStyle}
-          className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${
+          className={`${touchTargetClass} rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${
             !SHAPE_TOOLS.some((s) => isToolAllowed(s.tool))
               ? 'opacity-30 cursor-not-allowed pointer-events-none text-zinc-500 border-transparent'
               : isShapeActive
@@ -449,7 +475,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
         data-active={activeTool === 'text'}
         title="Text (T)"
         style={baseButtonStyle}
-        className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
+        className={`${touchTargetClass} rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
           'text'
         )}`}
       >
@@ -466,15 +492,15 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
         data-active={activeTool === 'sticky'}
         title="Sticky Note (S)"
         style={baseButtonStyle}
-        className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
+        className={`${touchTargetClass} rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
           'sticky'
         )}`}
       >
         <StickyNote className="w-4 h-4" />
       </button>
 
-      {/* 8b. Math Formula / LaTeX Equation Tool */}
-      {onOpenEquationModal && (
+      {/* 8b. Math Formula / LaTeX Equation Tool (inline on >= 768px) */}
+      {!isCompactViewport && onOpenEquationModal && (
         <button
           type="button"
           onClick={onOpenEquationModal}
@@ -483,7 +509,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
           data-testid="tool-equation"
           title="Insert Math Equation (LaTeX)"
           style={baseButtonStyle}
-          className="w-9 h-9 rounded-xl flex items-center justify-center border border-transparent text-amber-300 hover:bg-amber-500/20 hover:text-amber-200 hover:border-amber-500/30 cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none"
+          className={`${touchTargetClass} rounded-xl flex items-center justify-center border border-transparent text-amber-300 hover:bg-amber-500/20 hover:text-amber-200 hover:border-amber-500/30 cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none`}
         >
           <Sigma className="w-4 h-4" />
         </button>
@@ -499,7 +525,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
         data-active={activeTool === 'laser'}
         title="Laser Pointer (L)"
         style={baseButtonStyle}
-        className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
+        className={`${touchTargetClass} rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
           'laser'
         )}`}
       >
@@ -517,6 +543,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
             setIsColorPopoverOpen((prev) => !prev);
             setIsShapesMenuOpen(false);
             setIsDrawingMenuOpen(false);
+            setIsActionsMenuOpen(false);
           }}
           disabled={readOnly}
           aria-label="Color and stroke settings"
@@ -525,7 +552,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
           data-testid="color-indicator-btn"
           title="Color & Stroke Width"
           style={baseButtonStyle}
-          className="w-9 h-9 rounded-xl flex items-center justify-center border border-transparent hover:bg-white/10 hover:border-white/10 cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none"
+          className={`${touchTargetClass} rounded-xl flex items-center justify-center border border-transparent hover:bg-white/10 hover:border-white/10 cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none`}
         >
           <span
             data-testid="color-indicator-dot"
@@ -562,7 +589,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
         data-testid="action-undo"
         title="Undo (Ctrl+Z)"
         style={baseButtonStyle}
-        className="w-9 h-9 rounded-xl flex items-center justify-center border border-transparent text-zinc-300 hover:bg-white/10 hover:text-white cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none"
+        className={`${touchTargetClass} rounded-xl flex items-center justify-center border border-transparent text-zinc-300 hover:bg-white/10 hover:text-white cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none`}
       >
         <Undo2 className="w-4 h-4" />
       </button>
@@ -576,40 +603,143 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
         data-testid="action-redo"
         title="Redo (Ctrl+Y)"
         style={baseButtonStyle}
-        className="w-9 h-9 rounded-xl flex items-center justify-center border border-transparent text-zinc-300 hover:bg-white/10 hover:text-white cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none"
+        className={`${touchTargetClass} rounded-xl flex items-center justify-center border border-transparent text-zinc-300 hover:bg-white/10 hover:text-white cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none`}
       >
         <Redo2 className="w-4 h-4" />
       </button>
 
-      {/* 13. Student Reward Trigger */}
-      {onTriggerReward && (
-        <button
-          type="button"
-          onClick={() => onTriggerReward('star')}
-          aria-label="Award Star to Student"
-          data-testid="action-reward"
-          title="Award Star (Reward Student)"
-          style={baseButtonStyle}
-          className="w-9 h-9 rounded-xl flex items-center justify-center border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 hover:text-amber-300 cursor-pointer active:scale-[0.97]"
-        >
-          <Star className="w-4 h-4 fill-amber-400/20" />
-        </button>
+      {/* Desktop/Tablet >= 768px: inline secondary actions */}
+      {!isCompactViewport && (
+        <>
+          {/* 13. Student Reward Trigger */}
+          {onTriggerReward && (
+            <button
+              type="button"
+              onClick={() => onTriggerReward('star')}
+              aria-label="Award Star to Student"
+              data-testid="action-reward"
+              title="Award Star (Reward Student)"
+              style={baseButtonStyle}
+              className={`${touchTargetClass} rounded-xl flex items-center justify-center border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 hover:text-amber-300 cursor-pointer active:scale-[0.97]`}
+            >
+              <Star className="w-4 h-4 fill-amber-400/20" />
+            </button>
+          )}
+
+          {/* 14. Clear Page Action */}
+          {onClearPage && (
+            <button
+              type="button"
+              onClick={onClearPage}
+              disabled={readOnly}
+              aria-label="Clear page"
+              data-testid="action-clear"
+              title="Clear Entire Page"
+              style={baseButtonStyle}
+              className={`${touchTargetClass} rounded-xl flex items-center justify-center border border-transparent text-red-400 hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/30 cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none`}
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
+        </>
       )}
 
-      {/* 14. Clear Page Action */}
-      {onClearPage && (
-        <button
-          type="button"
-          onClick={onClearPage}
-          disabled={readOnly}
-          aria-label="Clear page"
-          data-testid="action-clear"
-          title="Clear Entire Page"
-          style={baseButtonStyle}
-          className="w-9 h-9 rounded-xl flex items-center justify-center border border-transparent text-red-400 hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/30 cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none"
-        >
-          <Trash2 className="w-4 h-4" />
-        </button>
+      {/* Mobile & Small Tablet < 768px: Collapse secondary actions into "Actions ▾" overflow menu */}
+      {isCompactViewport && (onOpenEquationModal || onTriggerReward || onClearPage) && (
+        <div className="relative" ref={actionsMenuRef}>
+          <button
+            type="button"
+            onClick={() => {
+              setIsActionsMenuOpen((prev) => !prev);
+              setIsDrawingMenuOpen(false);
+              setIsShapesMenuOpen(false);
+              setIsColorPopoverOpen(false);
+            }}
+            aria-label="Actions menu"
+            aria-haspopup="menu"
+            aria-expanded={isActionsMenuOpen}
+            data-testid="tool-actions"
+            title="More Actions"
+            style={baseButtonStyle}
+            className="h-11 min-w-[44px] px-2 rounded-xl flex items-center justify-center gap-1 border border-transparent text-zinc-300 hover:bg-white/10 hover:text-white cursor-pointer active:scale-[0.97]"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+            <ChevronDown className="w-3 h-3 opacity-75" />
+          </button>
+
+          {isActionsMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Secondary Actions"
+              data-testid="actions-menu"
+              className="absolute bottom-full mb-3 right-0 flex flex-col gap-1 p-1.5 min-w-[180px] rounded-2xl border border-[rgba(255,255,255,0.08)] backdrop-blur-[16px] z-50"
+              style={{
+                background: 'rgba(18, 18, 24, 0.92)',
+                boxShadow:
+                  'inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 12px 36px -4px rgba(0, 0, 0, 0.6)',
+                animation:
+                  'colorStrokePopoverEnter 160ms cubic-bezier(0.23, 1, 0.32, 1) forwards',
+                transformOrigin: 'bottom right',
+              }}
+            >
+              {onOpenEquationModal && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onOpenEquationModal();
+                    setIsActionsMenuOpen(false);
+                  }}
+                  disabled={!isToolAllowed('text')}
+                  aria-label="Math formula tool"
+                  data-testid="tool-equation"
+                  style={baseButtonStyle}
+                  className="w-full min-h-[44px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20 cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none"
+                >
+                  <Sigma className="w-4 h-4 shrink-0" />
+                  <span>Insert Equation</span>
+                </button>
+              )}
+
+              {onTriggerReward && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onTriggerReward('star');
+                    setIsActionsMenuOpen(false);
+                  }}
+                  aria-label="Award Star to Student"
+                  data-testid="action-reward"
+                  style={baseButtonStyle}
+                  className="w-full min-h-[44px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-amber-400 hover:bg-amber-500/20 cursor-pointer active:scale-[0.97]"
+                >
+                  <Star className="w-4 h-4 fill-amber-400/20 shrink-0" />
+                  <span>Award Star</span>
+                </button>
+              )}
+
+              {onClearPage && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onClearPage();
+                    setIsActionsMenuOpen(false);
+                  }}
+                  disabled={readOnly}
+                  aria-label="Clear page"
+                  data-testid="action-clear"
+                  style={baseButtonStyle}
+                  className="w-full min-h-[44px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-red-400 hover:bg-red-500/20 cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none"
+                >
+                  <Trash2 className="w-4 h-4 shrink-0" />
+                  <span>Clear Page</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

@@ -259,4 +259,57 @@ describe('WhiteboardToolbar Component (Floating Glass Tool Dock)', () => {
     expect(drawingBtn).toBeDisabled();
     expect(drawingChevron).toBeDisabled();
   });
+
+  it('applies touch-action: manipulation and 44px tablet hit-area classes to toolbar buttons', () => {
+    render(<WhiteboardToolbar {...defaultProps} />);
+
+    const selectBtn = screen.getByTestId('tool-select');
+    expect(selectBtn.style.touchAction).toBe('manipulation');
+    expect(selectBtn).toHaveClass('w-11');
+    expect(selectBtn).toHaveClass('h-11');
+  });
+
+  it('collapses secondary actions into Actions overflow menu on viewports < 768px', () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 400 });
+
+    const onClear = vi.fn();
+    const onReward = vi.fn();
+    const onOpenEquation = vi.fn();
+
+    render(
+      <WhiteboardToolbar
+        {...defaultProps}
+        onClearPage={onClear}
+        onTriggerReward={onReward}
+        onOpenEquationModal={onOpenEquation}
+      />
+    );
+
+    // Secondary actions should not be inline
+    expect(screen.queryByTestId('action-clear')).toBeNull();
+    expect(screen.queryByTestId('action-reward')).toBeNull();
+    expect(screen.queryByTestId('tool-equation')).toBeNull();
+
+    const actionsBtn = screen.getByTestId('tool-actions');
+    expect(actionsBtn).toBeInTheDocument();
+    expect(actionsBtn.style.touchAction).toBe('manipulation');
+
+    // Open Actions menu and trigger each secondary action
+    fireEvent.click(actionsBtn);
+    expect(screen.getByTestId('actions-menu')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('tool-equation'));
+    expect(onOpenEquation).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('tool-actions'));
+    fireEvent.click(screen.getByTestId('action-reward'));
+    expect(onReward).toHaveBeenCalledWith('star');
+
+    fireEvent.click(screen.getByTestId('tool-actions'));
+    fireEvent.click(screen.getByTestId('action-clear'));
+    expect(onClear).toHaveBeenCalledTimes(1);
+
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: originalInnerWidth });
+  });
 });

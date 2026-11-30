@@ -932,7 +932,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
     <div
       ref={containerRef}
       data-testid="whiteboard-stage"
-      className={`relative w-full h-full flex items-center justify-center overflow-auto select-none bg-stone-100/90 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] ${className}`}
+      className={`relative w-full h-full max-h-[100dvh] flex items-center justify-center overflow-auto select-none bg-stone-100/90 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] ${className}`}
       style={style}
       onPointerDown={(e) => {
         const target = e.target as HTMLElement;
@@ -1061,6 +1061,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
           data-testid="whiteboard-canvas"
           width={stageAspect === '16:9' ? 1920 : DEFAULT_PORTRAIT_WIDTH}
           height={stageAspect === '16:9' ? 1080 : DEFAULT_PORTRAIT_HEIGHT}
+          style={{ touchAction: 'none' }}
           className={`w-full h-full block ${
             screenStream ? 'bg-transparent relative z-10' : 'bg-white'
           } rounded-xl shadow-xl shadow-stone-900/10 border border-stone-200/80 touch-none ${getToolCursorClass(
