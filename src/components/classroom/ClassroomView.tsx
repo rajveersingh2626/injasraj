@@ -24,6 +24,7 @@ import {
   getTeacherSession,
 } from '../../lib/auth/teacher-auth';
 import { recordRoomJoin, getRoomById } from '../../lib/classroom/room-manager';
+import { z } from 'zod';
 import {
   StudentNameModal,
   STUDENT_NAME_STORAGE_KEY,
@@ -31,6 +32,7 @@ import {
   getStudentRoomSession,
   saveStudentRoomSession,
 } from './StudentNameModal';
+import { DevicePermissionsModal, DevicePermissionsStatus } from './DevicePermissionsModal';
 import { Participant } from '../whiteboard/tabs/PeopleTab';
 import { Lock, LogIn, AlertOctagon, ArrowLeft } from 'lucide-react';
 
@@ -81,6 +83,11 @@ export function ClassroomView({
     return '';
   });
   const [isNameModalOpen, setIsNameModalOpen] = useState<boolean>(false);
+  const [isPermissionsBannerOpen, setIsPermissionsBannerOpen] = useState<boolean>(false);
+  const [devicePermissions, setDevicePermissions] = useState<DevicePermissionsStatus>({
+    micDenied: false,
+    cameraDenied: false,
+  });
   const [remoteParticipants, setRemoteParticipants] = useState<Participant[]>(initialParticipants || []);
   const [isRoomExpired, setIsRoomExpired] = useState<boolean>(false);
   const lkParticipantIdsRef = useRef<Set<string>>(new Set());
@@ -111,6 +118,26 @@ export function ClassroomView({
 
       if ((!userName || userName.trim() === '' || userName.trim().toLowerCase() === 'student') && !hasStoredName) {
         setIsNameModalOpen(true);
+      }
+
+      // Check browser media permissions for student pre-flight
+      if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+        Promise.all([
+          navigator.permissions.query({ name: 'microphone' as PermissionName }).catch(() => null),
+          navigator.permissions.query({ name: 'camera' as PermissionName }).catch(() => null),
+        ]).then(([micPerm, camPerm]) => {
+          const micState = micPerm?.state;
+          const camState = camPerm?.state;
+          if (micState === 'denied' || camState === 'denied') {
+            setDevicePermissions({
+              micDenied: micState === 'denied',
+              cameraDenied: camState === 'denied',
+            });
+            setIsPermissionsBannerOpen(true);
+          } else if (micState === 'prompt' || camState === 'prompt') {
+            setIsPermissionsBannerOpen(true);
+          }
+        }).catch(() => {});
       }
     }
   }, [role, userName, roomId, propUserId]);
@@ -525,6 +552,31 @@ export function ClassroomView({
       }
     );
 
+    const DevicePermissionsEventSchema = z.object({
+      id: z.string().min(1),
+      micDenied: z.boolean(),
+      cameraDenied: z.boolean(),
+    });
+
+    const unsubscribePermissions = activeWhiteboardAdapter.onCustomEvent(
+      'device-permissions-status',
+      (rawPayload: unknown) => {
+        const parsed = DevicePermissionsEventSchema.safeParse(rawPayload);
+        if (!parsed.success || parsed.data.id === userId) return;
+        setRemoteParticipants((prev) =>
+          prev.map((p) =>
+            p.id === parsed.data.id
+              ? {
+                  ...p,
+                  micDenied: parsed.data.micDenied,
+                  cameraDenied: parsed.data.cameraDenied,
+                }
+              : p
+          )
+        );
+      }
+    );
+
     // Broadcast our presence on join
     activeWhiteboardAdapter
       .broadcastCustomEvent('participant-presence', {
@@ -538,6 +590,7 @@ export function ClassroomView({
 
     return () => {
       unsubscribe();
+      unsubscribePermissions();
       activeWhiteboardAdapter
         .broadcastCustomEvent('participant-presence', {
           id: userId,
@@ -606,6 +659,23 @@ export function ClassroomView({
           setIsNameModalOpen(false);
         }}
       />
+
+      {activeRole === 'student' && !isNameModalOpen && (
+        <DevicePermissionsModal
+          isOpen={isPermissionsBannerOpen}
+          onPermissionsResult={(status) => {
+            setDevicePermissions(status);
+            activeWhiteboardAdapter
+              ?.broadcastCustomEvent('device-permissions-status', {
+                id: userId,
+                micDenied: status.micDenied,
+                cameraDenied: status.cameraDenied,
+              })
+              .catch(() => {});
+          }}
+          onDismiss={() => setIsPermissionsBannerOpen(false)}
+        />
+      )}
     </main>
   );
 }

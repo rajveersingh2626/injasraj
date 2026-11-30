@@ -15,6 +15,7 @@ import {
   Monitor,
   MessageSquare,
   LogOut,
+  AlertTriangle,
 } from 'lucide-react';
 import { WhiteboardPermissions, defaultWhiteboardPermissions } from '../../../types/whiteboard';
 import { GlassCard } from '../../ui/GlassCard';
@@ -25,6 +26,8 @@ export interface Participant {
   role: 'teacher' | 'student';
   isMicOn?: boolean;
   isCameraOn?: boolean;
+  micDenied?: boolean;
+  cameraDenied?: boolean;
   isDrawingAllowed?: boolean;
   avatarUrl?: string;
   isSelf?: boolean;
@@ -335,16 +338,28 @@ export const PeopleTab: React.FC<PeopleTabProps> = ({
                           <span className="text-[10px] text-stone-400 font-normal">(You)</span>
                         )}
                       </div>
-                      <span
-                        data-testid={`role-badge-${participant.id}`}
-                        className={`text-[10px] font-medium tracking-wide w-fit px-1.5 py-0.5 rounded-full ${
-                          participant.role === 'teacher'
-                            ? 'bg-amber-500/15 text-amber-700 border border-amber-500/25'
-                            : 'bg-stone-100 text-stone-600 border border-stone-200'
-                        }`}
-                      >
-                        {participant.role === 'teacher' ? 'Teacher' : 'Student'}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          data-testid={`role-badge-${participant.id}`}
+                          className={`text-[10px] font-medium tracking-wide w-fit px-1.5 py-0.5 rounded-full ${
+                            participant.role === 'teacher'
+                              ? 'bg-amber-500/15 text-amber-700 border border-amber-500/25'
+                              : 'bg-stone-100 text-stone-600 border border-stone-200'
+                          }`}
+                        >
+                          {participant.role === 'teacher' ? 'Teacher' : 'Student'}
+                        </span>
+                        {isTeacher && isStudent && (participant.micDenied || participant.cameraDenied) && (
+                          <span
+                            data-testid={`permissions-blocked-${participant.id}`}
+                            title="Student blocked camera or microphone permissions in browser"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 border border-rose-500/30"
+                          >
+                            <AlertTriangle className="w-3 h-3" />
+                            <span>Permissions Blocked</span>
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
