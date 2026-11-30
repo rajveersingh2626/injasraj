@@ -90,6 +90,8 @@ describe('Teacher Dashboard Room Management Components', () => {
 
     const deletePastBtn = screen.getByTestId('delete-past-past-1');
     fireEvent.click(deletePastBtn);
+    const confirmDeleteBtn = screen.getByTestId('confirm-delete-past-class-btn');
+    fireEvent.click(confirmDeleteBtn);
     expect(handleDeletePast).toHaveBeenCalledWith('past-1');
   });
 });

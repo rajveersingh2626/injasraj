@@ -72,7 +72,8 @@ export default function TeacherDashboardPage() {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
 
-  // Authentication State
+  // Authentication & Hydration State
+  const [isHydrating, setIsHydrating] = useState(true);
   const [teacherSession, setTeacherSession] = useState<TeacherSession | null>(null);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
 
@@ -91,12 +92,17 @@ export default function TeacherDashboardPage() {
   const [origin, setOrigin] = useState<string>('');
   const [isCopied, setIsCopied] = useState<boolean>(false);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveSuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       if (copyTimeoutRef.current) {
         clearTimeout(copyTimeoutRef.current);
         copyTimeoutRef.current = null;
+      }
+      if (saveSuccessTimeoutRef.current) {
+        clearTimeout(saveSuccessTimeoutRef.current);
+        saveSuccessTimeoutRef.current = null;
       }
     };
   }, []);
@@ -125,6 +131,7 @@ export default function TeacherDashboardPage() {
       setOrigin(window.location.origin);
       setTeacherSession(getTeacherSession());
       refreshRoomsAndHistory();
+      setIsHydrating(false);
 
       // Load availability and sync rooms from Supabase
       const loadSupabaseData = async () => {
@@ -170,7 +177,11 @@ export default function TeacherDashboardPage() {
   const handleSaveAvailability = async (updated: TeacherAvailability[]) => {
     setAvailabilities(updated);
     setSaveSuccessMsg('Teacher weekly availability saved successfully!');
-    setTimeout(() => {
+    if (saveSuccessTimeoutRef.current) {
+      clearTimeout(saveSuccessTimeoutRef.current);
+    }
+    saveSuccessTimeoutRef.current = setTimeout(() => {
+      saveSuccessTimeoutRef.current = null;
       setSaveSuccessMsg(null);
     }, 4000);
 
@@ -274,22 +285,25 @@ export default function TeacherDashboardPage() {
   return (
     <main
       data-testid="teacher-dashboard"
-      className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-8"
+      className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col px-4 py-6 sm:px-6 lg:px-8 max-w-6xl mx-auto space-y-8"
     >
       {/* Platform Header */}
-      <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-zinc-800/80 pb-6">
+      <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-zinc-800/80 pb-5">
         <div className="flex items-center space-x-3.5">
-          <div className="p-2 rounded-xl bg-zinc-900/90 border border-zinc-800 shadow-inner">
-            <Logo size={42} alt="Injasraj Platform Logo" />
+          <div className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 shadow-inner">
+            <Logo size={40} alt="Injasraj Platform Logo" />
           </div>
           <div>
             <div className="flex items-center space-x-2">
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-50">
                 Injasraj
               </h1>
+              <span className="px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800">
+                1:1 Studio
+              </span>
             </div>
             <p className="text-xs sm:text-sm text-zinc-400">
-              Low-latency international 1:1 lessons • Base TZ: {TEACHER_TIMEZONE} (IST)
+              Interactive live lessons • Base TZ: {TEACHER_TIMEZONE} (IST)
             </p>
           </div>
         </div>
@@ -297,10 +311,12 @@ export default function TeacherDashboardPage() {
         {/* Right side: Teacher Auth Status & Instant Class Quickbar */}
         <div className="flex flex-wrap items-center gap-3 w-full md:w-auto justify-end">
           {/* Teacher Login / Status Badge */}
-          {teacherSession ? (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-900 border border-stone-800">
+          {isHydrating ? (
+            <div className="h-8 w-32 rounded-xl bg-zinc-900 border border-zinc-800 animate-pulse" />
+          ) : teacherSession ? (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800">
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              <span className="text-xs font-medium text-stone-200">
+              <span className="text-xs font-medium text-zinc-200">
                 {teacherSession.teacherName} (Teacher)
               </span>
               <button
@@ -308,7 +324,7 @@ export default function TeacherDashboardPage() {
                 onClick={handleTeacherLogout}
                 data-testid="teacher-logout-btn"
                 title="Log out"
-                className="text-stone-400 hover:text-stone-200 p-1 rounded transition-colors"
+                className="text-zinc-400 hover:text-zinc-200 p-1 rounded transition-colors cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
               </button>
@@ -318,14 +334,14 @@ export default function TeacherDashboardPage() {
               type="button"
               onClick={() => setIsLoginModalOpen(true)}
               data-testid="teacher-login-modal-trigger"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 transition-all cursor-pointer active:scale-95"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 transition-all cursor-pointer active:scale-95"
             >
-              <Lock className="w-3.5 h-3.5" />
+              <Lock className="w-3.5 h-3.5 text-amber-400" />
               <span>Teacher Login</span>
             </button>
           )}
 
-          {teacherSession && (
+          {!isHydrating && teacherSession && (
             <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
               <div className="relative flex-1 sm:w-52">
                 <input
@@ -333,7 +349,7 @@ export default function TeacherDashboardPage() {
                   placeholder="Custom room ID (optional)"
                   value={customRoomId}
                   onChange={(e) => setCustomRoomId(e.target.value)}
-                  className="w-full bg-zinc-900/90 border border-zinc-800/90 rounded-lg px-3 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/70"
+                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/70"
                 />
               </div>
 
@@ -341,7 +357,7 @@ export default function TeacherDashboardPage() {
                 variant="default"
                 onClick={handleGenerateInstantRoom}
                 data-testid="instant-room-btn"
-                className="flex items-center space-x-1.5 text-xs py-1.5"
+                className="flex items-center space-x-1.5 text-xs py-2"
               >
                 <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
                 <span>Create Link</span>
@@ -351,7 +367,7 @@ export default function TeacherDashboardPage() {
                 variant="primary"
                 onClick={() => handleJoinInstantRoom()}
                 data-testid="launch-room-btn"
-                className="flex items-center space-x-1.5 text-xs py-1.5"
+                className="flex items-center space-x-1.5 text-xs py-2"
               >
                 <Video className="w-3.5 h-3.5" />
                 <span>Start Instant Class</span>
@@ -361,32 +377,46 @@ export default function TeacherDashboardPage() {
         </div>
       </header>
 
-      {/* Public Student Portal (Shown when Teacher is not authenticated) */}
-      {!teacherSession ? (
+      {/* Smooth Skeleton Loading State during client hydration */}
+      {isHydrating ? (
+        <section
+          data-testid="home-skeleton-loader"
+          aria-label="Loading dashboard"
+          className="space-y-6 max-w-4xl mx-auto w-full py-8 animate-pulse"
+        >
+          <div className="h-8 w-64 mx-auto rounded-lg bg-zinc-900 border border-zinc-800/80" />
+          <div className="h-4 w-96 max-w-full mx-auto rounded-md bg-zinc-900/70" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
+            <div className="h-56 rounded-2xl bg-zinc-900/80 border border-zinc-800" />
+            <div className="h-56 rounded-2xl bg-zinc-900/80 border border-zinc-800" />
+          </div>
+        </section>
+      ) : !teacherSession ? (
+        /* Public Student Portal (Shown when Teacher is not authenticated) */
         <section
           data-testid="student-portal-section"
           aria-label="Student Portal"
-          className="space-y-8 max-w-4xl mx-auto w-full py-8"
+          className="space-y-10 max-w-4xl mx-auto w-full py-10"
         >
-          <div className="text-center space-y-2.5">
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-100">
+          <div data-testid="home-hero-section" className="text-center space-y-3">
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-zinc-50">
               Welcome to Injasraj
             </h2>
-            <p className="text-sm text-zinc-400 max-w-xl mx-auto">
-              Join a live interactive lesson with your room code, or book an upcoming 1:1 session across international timezones.
+            <p className="text-sm sm:text-base text-zinc-400 max-w-xl mx-auto leading-relaxed">
+              Join your live 1:1 classroom with a room code, or book an upcoming lesson in your local timezone.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Join by Code Card */}
-            <GlassCard className="p-6 space-y-4 border-indigo-500/30 flex flex-col justify-between">
+            <div className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-6 sm:p-7 space-y-5 flex flex-col justify-between shadow-xl hover:border-zinc-700 transition-colors">
               <div className="space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center">
+                <div className="w-11 h-11 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center">
                   <Video className="w-5 h-5" />
                 </div>
                 <h3 className="text-lg font-semibold text-zinc-100">Join a Live Class</h3>
-                <p className="text-xs text-zinc-400">
-                  Have a room code or link from your tutor? Enter it below to join the classroom directly.
+                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                  Enter the room code shared by your teacher to connect to video and the interactive whiteboard.
                 </p>
               </div>
 
@@ -397,7 +427,7 @@ export default function TeacherDashboardPage() {
                   placeholder="e.g. room-101 or code"
                   value={studentJoinRoomId}
                   onChange={(e) => setStudentJoinRoomId(e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
                 />
                 <GlassButton
                   type="submit"
@@ -409,17 +439,17 @@ export default function TeacherDashboardPage() {
                   <span>Enter Classroom</span>
                 </GlassButton>
               </form>
-            </GlassCard>
+            </div>
 
             {/* Book 1:1 Session Card */}
-            <GlassCard className="p-6 space-y-4 border-emerald-500/30 flex flex-col justify-between">
+            <div className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-6 sm:p-7 space-y-5 flex flex-col justify-between shadow-xl hover:border-zinc-700 transition-colors">
               <div className="space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                <div className="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center">
                   <Calendar className="w-5 h-5" />
                 </div>
                 <h3 className="text-lg font-semibold text-zinc-100">Book 1:1 Lesson</h3>
-                <p className="text-xs text-zinc-400">
-                  View tutor availability converted into your local timezone and schedule an upcoming 1:1 session.
+                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                  Browse open teaching slots automatically converted to your local timezone.
                 </p>
               </div>
 
@@ -435,12 +465,12 @@ export default function TeacherDashboardPage() {
                   </GlassButton>
                 </Link>
               </div>
-            </GlassCard>
+            </div>
           </div>
         </section>
       ) : (
         /* Teacher Hub (Protected behind Teacher Passcode Login) */
-        <>
+        <div data-testid="home-hero-section" className="space-y-6">
           {/* Generated Instant Room Alert Banner */}
           {generatedRoomId && (
             <GlassCard className="p-4 border-indigo-500/40 bg-indigo-950/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
@@ -696,7 +726,7 @@ export default function TeacherDashboardPage() {
               )}
             </section>
           )}
-        </>
+        </div>
       )}
 
       {/* Teacher Login Modal */}
