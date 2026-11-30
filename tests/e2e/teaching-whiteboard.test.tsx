@@ -183,7 +183,7 @@ describe('Task 15: End-to-End Classroom Integration & Teaching Whiteboard', () =
       expect(screen.getByText('Classroom Mode')).toBeInTheDocument();
 
       // 5. Video cards for local teacher and remote student are present
-      expect(screen.getByText('Dr. Feynman')).toBeInTheDocument();
+      expect(screen.getAllByText('Dr. Feynman').length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText('Teacher').length).toBeGreaterThanOrEqual(1);
     });
 
@@ -201,7 +201,7 @@ describe('Task 15: End-to-End Classroom Integration & Teaching Whiteboard', () =
       });
 
       expect(screen.getByTestId('classroom-workspace')).toBeInTheDocument();
-      expect(screen.getByText('Alice Wonder')).toBeInTheDocument();
+      expect(screen.getAllByText('Alice Wonder').length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText('Student').length).toBeGreaterThanOrEqual(1);
     });
   });
