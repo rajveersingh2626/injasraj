@@ -136,4 +136,74 @@ describe('BrowserTabBar Component (Chrome/Arc-style Whiteboard Tabs)', () => {
 
     expect(screen.queryByTestId('close-tab-page-1')).not.toBeInTheDocument();
   });
+
+  it('reflects per-tab lock state on the teacher lock icon and student indicator', () => {
+    const onToggleLockTab = vi.fn();
+    const { rerender } = render(
+      <BrowserTabBar
+        pages={[{ ...mockPages[0], isLocked: true }, mockPages[1]]}
+        activePageId="page-1"
+        onSelectTab={vi.fn()}
+        onAddTab={vi.fn()}
+        onToggleLockTab={onToggleLockTab}
+        isTeacher={true}
+      />
+    );
+
+    const lockBtn1 = screen.getByTestId('lock-tab-page-1');
+    const lockBtn2 = screen.getByTestId('lock-tab-page-2');
+    expect(lockBtn1.getAttribute('aria-pressed')).toBe('true');
+    expect(lockBtn2.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(lockBtn2);
+    expect(onToggleLockTab).toHaveBeenCalledWith('page-2', true);
+
+    rerender(
+      <BrowserTabBar
+        pages={mockPages}
+        activePageId="page-1"
+        onSelectTab={vi.fn()}
+        onAddTab={vi.fn()}
+        isTeacher={false}
+        tabLocks={{ 'page-2': true }}
+      />
+    );
+
+    expect(screen.queryByTestId('locked-indicator-page-1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('locked-indicator-page-2')).toBeInTheDocument();
+  });
+
+  it('automatically reflects global lock on all whiteboard tab icons for teachers and students', () => {
+    const { rerender } = render(
+      <BrowserTabBar
+        pages={mockPages}
+        activePageId="page-1"
+        onSelectTab={vi.fn()}
+        onAddTab={vi.fn()}
+        onToggleLockTab={vi.fn()}
+        isTeacher={true}
+        isGloballyLocked={true}
+      />
+    );
+
+    mockPages.forEach((p) => {
+      const btn = screen.getByTestId(`lock-tab-${p.id}`);
+      expect(btn.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    rerender(
+      <BrowserTabBar
+        pages={mockPages}
+        activePageId="page-1"
+        onSelectTab={vi.fn()}
+        onAddTab={vi.fn()}
+        isTeacher={false}
+        isGloballyLocked={true}
+      />
+    );
+
+    mockPages.forEach((p) => {
+      expect(screen.getByTestId(`locked-indicator-${p.id}`)).toBeInTheDocument();
+    });
+  });
 });

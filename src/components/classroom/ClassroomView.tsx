@@ -588,6 +588,17 @@ export function ClassroomView({
       })
       .catch(() => {});
 
+    // Broadcast pre-flight device permission status if blocked on join
+    if (activeRole === 'student' && (devicePermissions.micDenied || devicePermissions.cameraDenied)) {
+      activeWhiteboardAdapter
+        .broadcastCustomEvent('device-permissions-status', {
+          id: userId,
+          micDenied: devicePermissions.micDenied,
+          cameraDenied: devicePermissions.cameraDenied,
+        })
+        .catch(() => {});
+    }
+
     return () => {
       unsubscribe();
       unsubscribePermissions();
@@ -601,7 +612,7 @@ export function ClassroomView({
         })
         .catch(() => {});
     };
-  }, [activeWhiteboardAdapter, userId, localName, activeRole]);
+  }, [activeWhiteboardAdapter, userId, localName, activeRole, devicePermissions]);
 
   // Combined participant list
   const allParticipants: Participant[] = useMemo(() => {
@@ -609,13 +620,15 @@ export function ClassroomView({
       id: userId,
       name: localName,
       role: activeRole,
-      isMicOn: true,
-      isCameraOn: true,
+      isMicOn: !devicePermissions.micDenied,
+      isCameraOn: !devicePermissions.cameraDenied,
+      micDenied: devicePermissions.micDenied,
+      cameraDenied: devicePermissions.cameraDenied,
       isSelf: true,
       isDrawingAllowed: activeRole === 'teacher',
     };
     return [localParticipant, ...remoteParticipants];
-  }, [userId, localName, activeRole, remoteParticipants]);
+  }, [userId, localName, activeRole, remoteParticipants, devicePermissions]);
 
   return (
     <main

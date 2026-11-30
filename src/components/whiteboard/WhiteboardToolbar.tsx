@@ -255,6 +255,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
             setIsShapesMenuOpen((prev) => !prev);
             setIsColorPopoverOpen(false);
           }}
+          disabled={!SHAPE_TOOLS.some((s) => isToolAllowed(s.tool))}
           aria-label="Shapes menu"
           aria-haspopup="true"
           aria-expanded={isShapesMenuOpen}
@@ -263,9 +264,11 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
           title="Shapes"
           style={baseButtonStyle}
           className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${
-            isShapeActive
-              ? 'bg-white/20 text-white border-white/30 shadow-inner font-semibold'
-              : 'text-zinc-300 hover:bg-white/10 hover:text-white border-transparent'
+            !SHAPE_TOOLS.some((s) => isToolAllowed(s.tool))
+              ? 'opacity-30 cursor-not-allowed pointer-events-none text-zinc-500 border-transparent'
+              : isShapeActive
+                ? 'bg-white/20 text-white border-white/30 shadow-inner font-semibold'
+                : 'text-zinc-300 hover:bg-white/10 hover:text-white border-transparent'
           }`}
         >
           <ActiveShapeIcon className="w-4 h-4" />
@@ -356,12 +359,12 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
         <button
           type="button"
           onClick={onOpenEquationModal}
-          disabled={readOnly}
+          disabled={!isToolAllowed('text')}
           aria-label="Math formula tool"
           data-testid="tool-equation"
           title="Insert Math Equation (LaTeX)"
           style={baseButtonStyle}
-          className="w-9 h-9 rounded-xl flex items-center justify-center border border-transparent text-amber-300 hover:bg-amber-500/20 hover:text-amber-200 hover:border-amber-500/30 cursor-pointer active:scale-[0.97]"
+          className="w-9 h-9 rounded-xl flex items-center justify-center border border-transparent text-amber-300 hover:bg-amber-500/20 hover:text-amber-200 hover:border-amber-500/30 cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none"
         >
           <Sigma className="w-4 h-4" />
         </button>
@@ -395,13 +398,14 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
             setIsColorPopoverOpen((prev) => !prev);
             setIsShapesMenuOpen(false);
           }}
+          disabled={readOnly}
           aria-label="Color and stroke settings"
           aria-haspopup="dialog"
           aria-expanded={isColorPopoverOpen}
           data-testid="color-indicator-btn"
           title="Color & Stroke Width"
           style={baseButtonStyle}
-          className="w-9 h-9 rounded-xl flex items-center justify-center border border-transparent hover:bg-white/10 hover:border-white/10 cursor-pointer active:scale-[0.97]"
+          className="w-9 h-9 rounded-xl flex items-center justify-center border border-transparent hover:bg-white/10 hover:border-white/10 cursor-pointer active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none"
         >
           <span
             data-testid="color-indicator-dot"
@@ -433,7 +437,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
       <button
         type="button"
         onClick={onUndo}
-        disabled={!canUndo}
+        disabled={!canUndo || readOnly}
         aria-label="Undo"
         data-testid="action-undo"
         title="Undo (Ctrl+Z)"
@@ -447,7 +451,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
       <button
         type="button"
         onClick={onRedo}
-        disabled={!canRedo}
+        disabled={!canRedo || readOnly}
         aria-label="Redo"
         data-testid="action-redo"
         title="Redo (Ctrl+Y)"

@@ -85,6 +85,7 @@ export interface WhiteboardStageProps {
   role?: 'teacher' | 'student';
   userId?: string;
   userName?: string;
+  activePageId?: string;
   permissions?: WhiteboardPermissions;
   allowedTools?: WhiteboardToolType[];
   readOnly?: boolean;
@@ -155,6 +156,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
   role = 'teacher',
   userId = 'user-1',
   userName,
+  activePageId,
   permissions = defaultWhiteboardPermissions(),
   allowedTools,
   readOnly = false,
@@ -255,6 +257,18 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
       activeEngine.setReadOnly(readOnly);
     }
   }, [readOnly, activeEngine]);
+
+  // Effective allowed tools for toolbar & tool enforcement
+  const effectiveAllowedTools = React.useMemo(() => {
+    if (allowedTools) return allowedTools;
+    if (!isTeacher && permissions?.laserPointerOnly) {
+      return ['laser', 'pan'] as WhiteboardToolType[];
+    }
+    if (!isTeacher && Array.isArray(permissions?.allowedTools)) {
+      return permissions.allowedTools;
+    }
+    return undefined;
+  }, [allowedTools, isTeacher, permissions?.laserPointerOnly, permissions?.allowedTools]);
 
   // Sync screen share transparent rendering mode to Fabric engine
   useEffect(() => {
@@ -438,12 +452,22 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
   }, [activeEngine, strokeProperties]);
 
   // Tool selection handler
-  const handleSelectTool = (tool: WhiteboardToolType) => {
+  const handleSelectTool = useCallback((tool: WhiteboardToolType) => {
     if (!isControlledTool) {
       setInternalTool(tool);
     }
     onSelectTool?.(tool);
-  };
+  }, [isControlledTool, onSelectTool]);
+
+  // Automatically switch student tool when locked or restricted to laser-only
+  useEffect(() => {
+    if (isTeacher) return;
+    if (readOnly && activeTool !== 'select' && activeTool !== 'pan') {
+      handleSelectTool('select');
+    } else if (!readOnly && permissions?.laserPointerOnly && activeTool !== 'laser' && activeTool !== 'pan') {
+      handleSelectTool('laser');
+    }
+  }, [isTeacher, readOnly, permissions?.laserPointerOnly, activeTool, handleSelectTool]);
 
   // Stroke properties change handler
   const handleChangeStrokeProperties = (props: Partial<StrokeProperties>) => {
@@ -668,7 +692,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
       };
       return;
     }
-    if (activeTool === 'laser') {
+    if (!readOnly && activeTool === 'laser') {
       const { clientX, clientY } = getCoordinatesFromEvent(e);
       trackLaserPoint(clientX, clientY);
     }
@@ -721,7 +745,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
       }
       return;
     }
-    if (activeTool === 'laser') {
+    if (!readOnly && activeTool === 'laser') {
       const { clientX, clientY } = getCoordinatesFromEvent(e);
       trackLaserPoint(clientX, clientY);
     }
@@ -833,7 +857,7 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
       : !isTeacher && Boolean(permissions);
 
   const studentStatus = permissions
-    ? getStudentStatusMessage(permissions, userId)
+    ? getStudentStatusMessage(permissions, userId, activePageId)
     : null;
 
   // Banner status styling
@@ -876,6 +900,9 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
     }
     if (tool === 'pan' || isSpacePressed) {
       return 'cursor-grab';
+    }
+    if (readOnly && tool !== 'select') {
+      return 'cursor-default';
     }
     switch (tool) {
       case 'select':
@@ -1138,12 +1165,11 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
         }}
         onRedo={onRedo}
         onClearPage={handleClearPage}
-        allowedTools={allowedTools}
         onTriggerReward={onTriggerReward}
         onOpenEquationModal={() => setIsEquationModalOpen(true)}
         isTeacher={isTeacher}
         readOnly={readOnly}
-        className={readOnly ? 'pointer-events-none opacity-40 select-none' : ''}
+        allowedTools={effectiveAllowedTools}
       />
 
       {/* LaTeX Math Formula Modal */}

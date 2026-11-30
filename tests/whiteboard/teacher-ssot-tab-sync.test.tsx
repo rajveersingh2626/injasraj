@@ -125,4 +125,65 @@ describe('Task 14: Teacher SSOT Whiteboard Tab Sync & Stroke Sync', () => {
     fireEvent.click(screen.getByTestId('tab-p-1'));
     expect(screen.getByTestId('tab-p-2').getAttribute('aria-selected')).toBe('true');
   });
+
+  it('teacher broadcasts tabs-sync when switching pages or when a new student joins', () => {
+    const broadcastCustomEvent = vi.fn().mockResolvedValue(undefined);
+    const mockAdapter: any = {
+      connect: vi.fn().mockResolvedValue(undefined),
+      disconnect: vi.fn(),
+      onCustomEvent: vi.fn(() => () => {}),
+      broadcastCustomEvent,
+      onDelta: vi.fn(() => () => {}),
+      broadcastDelta: vi.fn().mockResolvedValue(undefined),
+      onPresenceChange: vi.fn(() => () => {}),
+      broadcastPageSwitch: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const { rerender } = render(
+      <ClassroomWorkspace
+        roomId="room-ssot-teacher"
+        role="teacher"
+        userId="teacher-1"
+        userName="Teacher"
+        initialSessionStatus="active"
+        initialPages={[
+          { id: 'p-1', pageNumber: 1, title: 'Page 1', canvasJson: {}, isLocked: false },
+          { id: 'p-2', pageNumber: 2, title: 'Page 2', canvasJson: {}, isLocked: false },
+        ]}
+        participants={[{ id: 'teacher-1', name: 'Teacher', role: 'teacher', isSelf: true }]}
+        whiteboardAdapter={mockAdapter}
+      />
+    );
+
+    // Simulate a student joining
+    rerender(
+      <ClassroomWorkspace
+        roomId="room-ssot-teacher"
+        role="teacher"
+        userId="teacher-1"
+        userName="Teacher"
+        initialSessionStatus="active"
+        initialPages={[
+          { id: 'p-1', pageNumber: 1, title: 'Page 1', canvasJson: {}, isLocked: false },
+          { id: 'p-2', pageNumber: 2, title: 'Page 2', canvasJson: {}, isLocked: false },
+        ]}
+        participants={[
+          { id: 'teacher-1', name: 'Teacher', role: 'teacher', isSelf: true },
+          { id: 'student-1', name: 'Harpreet', role: 'student' },
+        ]}
+        whiteboardAdapter={mockAdapter}
+      />
+    );
+
+    expect(broadcastCustomEvent).toHaveBeenCalledWith(
+      'tabs-sync',
+      expect.objectContaining({
+        activePageId: 'p-1',
+        pages: expect.arrayContaining([
+          expect.objectContaining({ id: 'p-1' }),
+          expect.objectContaining({ id: 'p-2' }),
+        ]),
+      })
+    );
+  });
 });

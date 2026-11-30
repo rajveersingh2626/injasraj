@@ -1622,6 +1622,36 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
     }
   }, [role, isScreenShareAllowedForStudents, isScreenSharing, localScreenStream, handleStopScreenShare, openScreenShareTab, mediaSession, whiteboardAdapter, userId, localName]);
 
+  // Broadcast authoritative teacher tab list (SSOT) to students
+  const broadcastTabsSync = useCallback(() => {
+    if (role !== 'teacher' || !whiteboardAdapter?.broadcastCustomEvent) return;
+    const allPages = pageManagerRef.current
+      .getAllPages()
+      .filter((p) => !p.isScreenShareTab)
+      .map((p) => ({
+        id: p.id,
+        title: p.title,
+        pageNumber: p.pageNumber,
+        isLocked: Boolean(p.isLocked),
+      }));
+    const activePageId = pageManagerRef.current.getActivePageId();
+    whiteboardAdapter
+      .broadcastCustomEvent('tabs-sync', {
+        pages: allPages,
+        activePageId,
+      })
+      .catch(() => {});
+  }, [role, whiteboardAdapter]);
+
+  // Auto-sync teacher tabs when a new student joins
+  const prevStudentCountRef = useRef<number>(studentPeers.length);
+  useEffect(() => {
+    if (role === 'teacher' && studentPeers.length > prevStudentCountRef.current) {
+      broadcastTabsSync();
+    }
+    prevStudentCountRef.current = studentPeers.length;
+  }, [role, studentPeers.length, broadcastTabsSync]);
+
   // Page Navigation Handlers
   const handlePageChange = (pageNum: number) => {
     // Teacher is the single source of truth for active page; students auto-follow teacher
@@ -1654,6 +1684,7 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
       setCanUndo(undoRedoStackRef.current.canUndo(userId) || (engineRef.current ? engineRef.current.getObjects().length > 0 : false));
       setCanRedo(undoRedoStackRef.current.canRedo(userId));
       whiteboardAdapter?.broadcastPageSwitch(target.id).catch(() => {});
+      broadcastTabsSync();
       schedulePersist();
       propOnPageChange?.(pageNum, target.id);
     }
