@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Plus, X, FileText, Lock, Unlock, Monitor, ChevronDown, Check } from 'lucide-react';
 import { WhiteboardPage } from '../../types/whiteboard';
+import { useViewportWidth } from '../../hooks/useViewportWidth';
 
 export function getMaxVisibleTabs(viewportWidth: number): number {
   if (viewportWidth < 520) return 1;
@@ -37,21 +38,9 @@ export const BrowserTabBar: React.FC<BrowserTabBarProps> = ({
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [isOverflowOpen, setIsOverflowOpen] = useState(false);
-  const [viewportWidth, setViewportWidth] = useState<number>(() =>
-    typeof window !== 'undefined' ? window.innerWidth : 1024
-  );
+  const viewportWidth = useViewportWidth();
   const inputRef = useRef<HTMLInputElement>(null);
   const overflowRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const handleResize = () => {
-      setViewportWidth(window.innerWidth);
-    };
-    handleResize();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   useEffect(() => {
     if (!isOverflowOpen) return;
@@ -195,7 +184,7 @@ export const BrowserTabBar: React.FC<BrowserTabBarProps> = ({
                   className="truncate flex-1"
                   title={isTeacher ? "Double click to rename" : page.title}
                 >
-                  {page.title || `Page ${idx + 1}`}
+                  {page.title || `Page ${page.pageNumber ?? idx + 1}`}
                 </span>
               )}
 
@@ -317,7 +306,7 @@ export const BrowserTabBar: React.FC<BrowserTabBarProps> = ({
                         <FileText className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-amber-600' : 'text-zinc-400'}`} />
                       )}
                       <span className="truncate flex-1">
-                        {page.title || `Page ${idx + 1}`}
+                        {page.title || `Page ${page.pageNumber ?? idx + 1}`}
                       </span>
                       {isActive && <Check className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
                       {isTabLocked && (

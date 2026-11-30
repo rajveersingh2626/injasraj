@@ -312,4 +312,24 @@ describe('WhiteboardToolbar Component (Floating Glass Tool Dock)', () => {
 
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: originalInnerWidth });
   });
+
+  it('hides Actions menu button at < 768px when no secondary callbacks are provided and wraps cleanly', () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 400 });
+
+    render(
+      <WhiteboardToolbar
+        {...defaultProps}
+        onClearPage={undefined}
+        onTriggerReward={undefined}
+        onOpenEquationModal={undefined}
+      />
+    );
+
+    expect(screen.queryByTestId('tool-actions')).toBeNull();
+    const toolbar = screen.getByTestId('whiteboard-toolbar');
+    expect(toolbar).toHaveClass('flex-wrap');
+
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: originalInnerWidth });
+  });
 });

@@ -283,4 +283,36 @@ describe('BrowserTabBar Component (Chrome/Arc-style Whiteboard Tabs)', () => {
 
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: originalInnerWidth });
   });
+
+  it('preserves pageNumber for untitled pages when overflowing', () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 600 });
+
+    const untitledPages: WhiteboardPage[] = [
+      { id: 'p1', pageNumber: 1, title: '', canvasJson: {} },
+      { id: 'p2', pageNumber: 2, title: '', canvasJson: {} },
+      { id: 'p3', pageNumber: 3, title: '', canvasJson: {} },
+      { id: 'p4', pageNumber: 4, title: '', canvasJson: {} },
+    ];
+
+    render(
+      <BrowserTabBar
+        pages={untitledPages}
+        activePageId="p4"
+        onSelectTab={vi.fn()}
+        onAddTab={vi.fn()}
+        isTeacher={true}
+      />
+    );
+
+    // p4 moved into visible slot should show Page 4, not Page 2
+    expect(screen.getByTestId('tab-p4').textContent).toContain('Page 4');
+
+    // p2 and p3 in overflow dropdown should show Page 2 and Page 3
+    fireEvent.click(screen.getByTestId('tab-overflow-trigger'));
+    expect(screen.getByTestId('overflow-tab-p2').textContent).toContain('Page 2');
+    expect(screen.getByTestId('overflow-tab-p3').textContent).toContain('Page 3');
+
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: originalInnerWidth });
+  });
 });

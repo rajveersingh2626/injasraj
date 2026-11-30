@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { WhiteboardToolType, StrokeProperties } from '../../types/whiteboard';
 import { ColorStrokePopover } from './ColorStrokePopover';
+import { useViewportWidth } from '../../hooks/useViewportWidth';
 
 export interface WhiteboardToolbarProps {
   activeTool: WhiteboardToolType;
@@ -79,9 +80,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
   const [isDrawingMenuOpen, setIsDrawingMenuOpen] = useState(false);
   const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(false);
   const [selectedDrawingTool, setSelectedDrawingTool] = useState<WhiteboardToolType>('pen');
-  const [viewportWidth, setViewportWidth] = useState<number>(() =>
-    typeof window !== 'undefined' ? window.innerWidth : 1024
-  );
+  const viewportWidth = useViewportWidth();
   const shapesMenuRef = useRef<HTMLDivElement>(null);
   const drawingMenuRef = useRef<HTMLDivElement>(null);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
@@ -90,16 +89,6 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
   const longPressTriggeredRef = useRef(false);
 
   const isCompactViewport = viewportWidth < 768;
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const handleResize = () => {
-      setViewportWidth(window.innerWidth);
-    };
-    handleResize();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   // Sync selectedDrawingTool when activeTool changes to a drawing tool externally
   useEffect(() => {
@@ -229,7 +218,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
       data-testid="whiteboard-toolbar"
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
-      className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 p-1.5 rounded-2xl border border-stone-800 bg-stone-900/95 backdrop-blur-[16px] select-none text-stone-200 shadow-2xl max-w-[calc(100vw-2rem)] overflow-visible ${className}`}
+      className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-wrap justify-center md:flex-nowrap items-center gap-1 p-1.5 rounded-2xl border border-stone-800 bg-stone-900/95 backdrop-blur-[16px] select-none text-stone-200 shadow-2xl max-w-[calc(100vw-2rem)] overflow-visible ${className}`}
       style={{
         bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
         boxShadow:
