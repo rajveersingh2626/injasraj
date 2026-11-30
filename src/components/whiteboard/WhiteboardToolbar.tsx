@@ -20,6 +20,7 @@ import {
   Trash2,
   Star,
   Sigma,
+  ChevronDown,
 } from 'lucide-react';
 import { WhiteboardToolType, StrokeProperties } from '../../types/whiteboard';
 import { ColorStrokePopover } from './ColorStrokePopover';
@@ -41,6 +42,12 @@ export interface WhiteboardToolbarProps {
   isTeacher?: boolean;
   readOnly?: boolean;
 }
+
+const DRAWING_TOOLS: { tool: WhiteboardToolType; label: string; icon: React.FC<{ className?: string }> }[] = [
+  { tool: 'pen', label: 'Pen', icon: Pen },
+  { tool: 'pencil', label: 'Pencil', icon: Pencil },
+  { tool: 'highlighter', label: 'Highlighter', icon: Highlighter },
+];
 
 const SHAPE_TOOLS: { tool: WhiteboardToolType; label: string; icon: React.FC<{ className?: string }> }[] = [
   { tool: 'rect', label: 'Rectangle', icon: Square },
@@ -68,22 +75,48 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
 }) => {
   const [isColorPopoverOpen, setIsColorPopoverOpen] = useState(false);
   const [isShapesMenuOpen, setIsShapesMenuOpen] = useState(false);
+  const [isDrawingMenuOpen, setIsDrawingMenuOpen] = useState(false);
+  const [selectedDrawingTool, setSelectedDrawingTool] = useState<WhiteboardToolType>('pen');
   const shapesMenuRef = useRef<HTMLDivElement>(null);
+  const drawingMenuRef = useRef<HTMLDivElement>(null);
   const colorContainerRef = useRef<HTMLDivElement>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressTriggeredRef = useRef(false);
 
-  // Close shapes menu when clicking outside or pressing Escape
+  // Sync selectedDrawingTool when activeTool changes to a drawing tool externally
   useEffect(() => {
-    if (!isShapesMenuOpen) return;
+    if (DRAWING_TOOLS.some((d) => d.tool === activeTool)) {
+      setSelectedDrawingTool(activeTool);
+    }
+  }, [activeTool]);
+
+  // Cleanup long-press timer on unmount
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current) {
+        clearTimeout(longPressTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Close menus when clicking outside or pressing Escape
+  useEffect(() => {
+    if (!isShapesMenuOpen && !isDrawingMenuOpen) return;
 
     const handlePointerDown = (e: MouseEvent | TouchEvent) => {
-      if (shapesMenuRef.current && !shapesMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (isShapesMenuOpen && shapesMenuRef.current && !shapesMenuRef.current.contains(target)) {
         setIsShapesMenuOpen(false);
+      }
+      if (isDrawingMenuOpen && drawingMenuRef.current && !drawingMenuRef.current.contains(target)) {
+        setIsDrawingMenuOpen(false);
       }
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsShapesMenuOpen(false);
+        setIsDrawingMenuOpen(false);
       }
     };
 
@@ -96,12 +129,49 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
       document.removeEventListener('touchstart', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isShapesMenuOpen]);
+  }, [isShapesMenuOpen, isDrawingMenuOpen]);
 
   const isToolAllowed = (tool: WhiteboardToolType) => {
     if (readOnly) return tool === 'select' || tool === 'pan';
     if (!allowedTools) return true;
     return allowedTools.includes(tool);
+  };
+
+  const isAnyDrawingAllowed = DRAWING_TOOLS.some((d) => isToolAllowed(d.tool));
+  const effectiveDrawingTool = isToolAllowed(selectedDrawingTool)
+    ? selectedDrawingTool
+    : (DRAWING_TOOLS.find((d) => isToolAllowed(d.tool))?.tool ?? selectedDrawingTool);
+  const isDrawingActive = DRAWING_TOOLS.some((d) => d.tool === activeTool);
+  const activeDrawingDef =
+    DRAWING_TOOLS.find((d) => d.tool === effectiveDrawingTool) ?? DRAWING_TOOLS[0];
+  const ActiveDrawingIcon = activeDrawingDef.icon;
+
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleDrawingPointerDown = () => {
+    if (!isAnyDrawingAllowed) return;
+    longPressTriggeredRef.current = false;
+    clearLongPressTimer();
+    longPressTimerRef.current = setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      setIsDrawingMenuOpen(true);
+      setIsShapesMenuOpen(false);
+      setIsColorPopoverOpen(false);
+    }, 400);
+  };
+
+  const handleDrawingClick = () => {
+    clearLongPressTimer();
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return;
+    }
+    onSelectTool(effectiveDrawingTool);
   };
 
   const isShapeActive = SHAPE_TOOLS.some((s) => s.tool === activeTool);
@@ -179,56 +249,104 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
       {/* Separator */}
       <div className="w-[1px] h-5 bg-white/[0.08] mx-0.5" />
 
-      {/* 3. Pen Tool */}
-      <button
-        type="button"
-        onClick={() => onSelectTool('pen')}
-        disabled={!isToolAllowed('pen')}
-        aria-label="Pen tool"
-        data-testid="tool-pen"
-        data-active={activeTool === 'pen'}
-        title="Pen (P)"
-        style={baseButtonStyle}
-        className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
-          'pen'
-        )}`}
-      >
-        <Pen className="w-4 h-4" />
-      </button>
+      {/* 3. Unified Drawing Tool Dropdown (Pen, Pencil, Highlighter) */}
+      <div className="relative flex items-center" ref={drawingMenuRef}>
+        <button
+          type="button"
+          onClick={handleDrawingClick}
+          onPointerDown={handleDrawingPointerDown}
+          onPointerUp={clearLongPressTimer}
+          onPointerCancel={clearLongPressTimer}
+          onPointerLeave={clearLongPressTimer}
+          disabled={!isAnyDrawingAllowed}
+          aria-label={`Drawing tool (${activeDrawingDef.label})`}
+          data-testid="tool-drawing"
+          data-active={isDrawingActive}
+          data-subtool={effectiveDrawingTool}
+          title={`${activeDrawingDef.label} (P)`}
+          style={baseButtonStyle}
+          className={`h-9 pl-2.5 pr-1 rounded-l-xl flex items-center justify-center border border-r-0 cursor-pointer active:scale-[0.97] ${
+            !isAnyDrawingAllowed
+              ? 'opacity-30 cursor-not-allowed pointer-events-none text-zinc-500 border-transparent'
+              : isDrawingActive
+                ? 'bg-white/20 text-white border-white/30 shadow-inner font-semibold'
+                : 'text-zinc-300 hover:bg-white/10 hover:text-white border-transparent'
+          }`}
+        >
+          <ActiveDrawingIcon className="w-4 h-4" />
+        </button>
 
-      {/* 4. Pencil Tool */}
-      <button
-        type="button"
-        onClick={() => onSelectTool('pencil')}
-        disabled={!isToolAllowed('pencil')}
-        aria-label="Pencil tool"
-        data-testid="tool-pencil"
-        data-active={activeTool === 'pencil'}
-        title="Pencil"
-        style={baseButtonStyle}
-        className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
-          'pencil'
-        )}`}
-      >
-        <Pencil className="w-4 h-4" />
-      </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsDrawingMenuOpen((prev) => !prev);
+            setIsShapesMenuOpen(false);
+            setIsColorPopoverOpen(false);
+          }}
+          disabled={!isAnyDrawingAllowed}
+          aria-label="Drawing tool options"
+          aria-haspopup="true"
+          aria-expanded={isDrawingMenuOpen}
+          data-testid="tool-drawing-chevron"
+          title="Switch drawing tool"
+          style={baseButtonStyle}
+          className={`h-9 px-1 rounded-r-xl flex items-center justify-center border border-l-0 cursor-pointer active:scale-[0.97] ${
+            !isAnyDrawingAllowed
+              ? 'opacity-30 cursor-not-allowed pointer-events-none text-zinc-500 border-transparent'
+              : isDrawingActive
+                ? 'bg-white/20 text-white border-white/30 shadow-inner font-semibold'
+                : 'text-zinc-300 hover:bg-white/10 hover:text-white border-transparent'
+          }`}
+        >
+          <ChevronDown className="w-3 h-3 opacity-80" />
+        </button>
 
-      {/* 5. Highlighter Tool */}
-      <button
-        type="button"
-        onClick={() => onSelectTool('highlighter')}
-        disabled={!isToolAllowed('highlighter')}
-        aria-label="Highlighter tool"
-        data-testid="tool-highlighter"
-        data-active={activeTool === 'highlighter'}
-        title="Highlighter"
-        style={baseButtonStyle}
-        className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
-          'highlighter'
-        )}`}
-      >
-        <Highlighter className="w-4 h-4" />
-      </button>
+        {isDrawingMenuOpen && (
+          <div
+            role="menu"
+            aria-label="Drawing Tool Options"
+            data-testid="drawing-menu"
+            className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 flex items-center gap-1 p-1.5 rounded-2xl border border-[rgba(255,255,255,0.08)] backdrop-blur-[16px] z-50"
+            style={{
+              background: 'rgba(18, 18, 24, 0.85)',
+              boxShadow:
+                'inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 12px 36px -4px rgba(0, 0, 0, 0.6)',
+              animation:
+                'colorStrokePopoverEnter 160ms cubic-bezier(0.23, 1, 0.32, 1) forwards',
+              transformOrigin: 'bottom center',
+            }}
+          >
+            {DRAWING_TOOLS.map(({ tool, label, icon: Icon }) => {
+              const isActive = activeTool === tool;
+              const isAllowed = isToolAllowed(tool);
+              return (
+                <button
+                  key={tool}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setSelectedDrawingTool(tool);
+                    onSelectTool(tool);
+                    setIsDrawingMenuOpen(false);
+                  }}
+                  disabled={!isAllowed}
+                  aria-label={label}
+                  data-testid={`tool-${tool}`}
+                  data-active={isActive}
+                  title={label}
+                  style={baseButtonStyle}
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center border cursor-pointer active:scale-[0.97] ${getToolButtonClass(
+                    tool
+                  )}`}
+                >
+                  <Icon className="w-4 h-4" />
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* 5b. Dedicated Eraser Tool */}
       <button
@@ -253,6 +371,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
           type="button"
           onClick={() => {
             setIsShapesMenuOpen((prev) => !prev);
+            setIsDrawingMenuOpen(false);
             setIsColorPopoverOpen(false);
           }}
           disabled={!SHAPE_TOOLS.some((s) => isToolAllowed(s.tool))}
@@ -397,6 +516,7 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
           onClick={() => {
             setIsColorPopoverOpen((prev) => !prev);
             setIsShapesMenuOpen(false);
+            setIsDrawingMenuOpen(false);
           }}
           disabled={readOnly}
           aria-label="Color and stroke settings"

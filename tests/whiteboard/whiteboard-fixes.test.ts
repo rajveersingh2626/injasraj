@@ -91,7 +91,7 @@ describe('Whiteboard & UI Bugfixes Verification Suite', () => {
           onSelectTool: vi.fn(),
         })
       );
-      expect(screen.getByTestId('tool-pen')).toBeInTheDocument();
+      expect(screen.getByTestId('tool-drawing')).toBeInTheDocument();
       const toolbar = screen.getByTestId('whiteboard-toolbar');
       expect(toolbar).toBeInTheDocument();
     });

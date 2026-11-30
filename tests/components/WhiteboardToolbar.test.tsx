@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { WhiteboardToolbar } from '../../src/components/whiteboard/WhiteboardToolbar';
 import { WhiteboardToolType } from '../../src/types/whiteboard';
@@ -50,10 +50,11 @@ describe('WhiteboardToolbar Component (Floating Glass Tool Dock)', () => {
   it('renders all standard tools and shows active state styling on current tool', () => {
     render(<WhiteboardToolbar {...defaultProps} activeTool="pen" />);
 
-    const penBtn = screen.getByTestId('tool-pen');
-    expect(penBtn).toBeInTheDocument();
-    expect(penBtn.getAttribute('data-active')).toBe('true');
-    expect(penBtn).toHaveClass('bg-white/20');
+    const drawingBtn = screen.getByTestId('tool-drawing');
+    expect(drawingBtn).toBeInTheDocument();
+    expect(drawingBtn.getAttribute('data-active')).toBe('true');
+    expect(drawingBtn.getAttribute('data-subtool')).toBe('pen');
+    expect(drawingBtn).toHaveClass('bg-white/20');
 
     const selectBtn = screen.getByTestId('tool-select');
     expect(selectBtn).toBeInTheDocument();
@@ -72,9 +73,16 @@ describe('WhiteboardToolbar Component (Floating Glass Tool Dock)', () => {
     fireEvent.click(screen.getByTestId('tool-pan'));
     expect(handleSelectTool).toHaveBeenCalledWith('pan');
 
-    // Highlighter Tool
+    // Drawing Tool (single tap activates selected sub-tool, default pen)
+    fireEvent.click(screen.getByTestId('tool-drawing'));
+    expect(handleSelectTool).toHaveBeenCalledWith('pen');
+
+    // Open Drawing Menu via chevron and select Highlighter
+    fireEvent.click(screen.getByTestId('tool-drawing-chevron'));
+    expect(screen.getByTestId('drawing-menu')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('tool-highlighter'));
     expect(handleSelectTool).toHaveBeenCalledWith('highlighter');
+    expect(screen.queryByTestId('drawing-menu')).toBeNull();
 
     // Text Tool
     fireEvent.click(screen.getByTestId('tool-text'));
@@ -87,6 +95,34 @@ describe('WhiteboardToolbar Component (Floating Glass Tool Dock)', () => {
     // Laser Pointer Tool
     fireEvent.click(screen.getByTestId('tool-laser'));
     expect(handleSelectTool).toHaveBeenCalledWith('laser');
+  });
+
+  it('opens drawing menu on long-press and switches sub-tool icon/state', () => {
+    vi.useFakeTimers();
+    const handleSelectTool = vi.fn();
+    render(<WhiteboardToolbar {...defaultProps} activeTool="select" onSelectTool={handleSelectTool} />);
+
+    const drawingBtn = screen.getByTestId('tool-drawing');
+    expect(screen.queryByTestId('drawing-menu')).toBeNull();
+
+    // Long press (400ms)
+    fireEvent.pointerDown(drawingBtn);
+    act(() => {
+      vi.advanceTimersByTime(450);
+    });
+    expect(screen.getByTestId('drawing-menu')).toBeInTheDocument();
+    fireEvent.pointerUp(drawingBtn);
+    fireEvent.click(drawingBtn);
+    // Long press should not trigger immediate tool selection
+    expect(handleSelectTool).not.toHaveBeenCalled();
+
+    // Select Pencil from dropdown
+    fireEvent.click(screen.getByTestId('tool-pencil'));
+    expect(handleSelectTool).toHaveBeenCalledWith('pencil');
+    expect(screen.queryByTestId('drawing-menu')).toBeNull();
+    expect(drawingBtn.getAttribute('data-subtool')).toBe('pencil');
+
+    vi.useRealTimers();
   });
 
   it('opens shapes menu and selects geometric shapes', () => {
@@ -215,12 +251,12 @@ describe('WhiteboardToolbar Component (Floating Glass Tool Dock)', () => {
 
     const selectBtn = screen.getByTestId('tool-select');
     const laserBtn = screen.getByTestId('tool-laser');
-    const penBtn = screen.getByTestId('tool-pen');
-    const pencilBtn = screen.getByTestId('tool-pencil');
+    const drawingBtn = screen.getByTestId('tool-drawing');
+    const drawingChevron = screen.getByTestId('tool-drawing-chevron');
 
     expect(selectBtn).not.toBeDisabled();
     expect(laserBtn).not.toBeDisabled();
-    expect(penBtn).toBeDisabled();
-    expect(pencilBtn).toBeDisabled();
+    expect(drawingBtn).toBeDisabled();
+    expect(drawingChevron).toBeDisabled();
   });
 });

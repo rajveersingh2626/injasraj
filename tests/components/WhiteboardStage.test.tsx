@@ -199,8 +199,8 @@ describe('WhiteboardStage Component (LearnCube Portrait Document Stage & Floatin
       />
     );
 
-    const penBtn = screen.getByTestId('tool-pen');
-    fireEvent.click(penBtn);
+    const drawingBtn = screen.getByTestId('tool-drawing');
+    fireEvent.click(drawingBtn);
 
     expect(handleSelectTool).toHaveBeenCalledWith('pen');
   });
@@ -338,8 +338,8 @@ describe('WhiteboardStage Component (LearnCube Portrait Document Stage & Floatin
     render(<WhiteboardStage />);
     const selectBtn = screen.getByTestId('tool-select');
     expect(selectBtn.getAttribute('data-active')).toBe('true');
-    const penBtn = screen.getByTestId('tool-pen');
-    expect(penBtn.getAttribute('data-active')).toBe('false');
+    const drawingBtn = screen.getByTestId('tool-drawing');
+    expect(drawingBtn.getAttribute('data-active')).toBe('false');
   });
 
   it('clamps trackpad/wheel scrolling to prevent over-scrolling into empty void', () => {
