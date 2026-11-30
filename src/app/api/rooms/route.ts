@@ -7,7 +7,21 @@ import { roomRepository } from '@/server/repositories/room-repository';
 export async function POST(request: NextRequest) {
   const requestId = `req-${Date.now()}`;
   try {
-    const body = await request.json();
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'INVALID_JSON',
+            message: 'Request body must be valid JSON',
+          },
+        },
+        { status: HttpStatus.BAD_REQUEST }
+      );
+    }
     const parsed = CreateRoomRequestContract.safeParse(body);
 
     if (!parsed.success) {

@@ -133,6 +133,16 @@ export default function TeacherDashboardPage() {
       refreshRoomsAndHistory();
       setIsHydrating(false);
 
+      // Verify server-side teacher session cookie cleanly
+      fetch('/api/auth/teacher-session')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.isAuthenticated && data?.session) {
+            setTeacherSession((prev) => prev || data.session);
+          }
+        })
+        .catch(() => {});
+
       // Load availability and sync rooms from Supabase
       const loadSupabaseData = async () => {
         try {
@@ -211,6 +221,17 @@ export default function TeacherDashboardPage() {
     setGeneratedRoomId(roomId);
 
     createManagedRoom(roomId, 'instant', `Instant 1:1 Session (${roomId})`);
+    fetch('/api/rooms', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: `Instant 1:1 Session (${roomId})`,
+        teacherId: DEFAULT_TEACHER_ID,
+        teacherName: teacherSession?.teacherName || DEFAULT_TEACHER_NAME,
+        type: 'instant',
+        ttlMinutes: 15,
+      }),
+    }).catch(() => {});
     refreshRoomsAndHistory();
   };
 
