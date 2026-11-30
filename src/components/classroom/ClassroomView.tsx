@@ -77,6 +77,8 @@ export function ClassroomView({
   const [isNameModalOpen, setIsNameModalOpen] = useState<boolean>(false);
   const [remoteParticipants, setRemoteParticipants] = useState<Participant[]>(initialParticipants || []);
   const [isRoomExpired, setIsRoomExpired] = useState<boolean>(false);
+  const lkParticipantIdsRef = useRef<Set<string>>(new Set());
+  const remoteStreamOwnerRef = useRef<string | null>(null);
 
   // Client-side hydration sync for storage-based auth and user profile
   useEffect(() => {
@@ -282,11 +284,14 @@ export function ClassroomView({
       if (typeof activeMediaSession.onRemoteTrack === 'function') {
         activeMediaSession.onRemoteTrack((_track: MediaStreamTrack, stream: MediaStream, participantId?: string) => {
           if (!isCancelled) {
-            setRemoteStream(stream);
             if (participantId) {
+              remoteStreamOwnerRef.current = participantId;
+              setRemoteStream(stream);
               setRemoteParticipants((prev) =>
                 prev.map((p) => (p.id === participantId ? { ...p, stream } : p))
               );
+            } else {
+              setRemoteStream(stream);
             }
           }
         });
@@ -301,14 +306,32 @@ export function ClassroomView({
         });
       }
 
-      // Wire LiveKit participant changes to classroom state (including dynamic mic/camera mute states)
+      // Wire LiveKit participant changes to classroom state (including dynamic mic/camera mute states & departure cleanup)
       if (typeof (activeMediaSession as any).onParticipantsChange === 'function') {
         (activeMediaSession as any).onParticipantsChange((lkParticipants: any[]) => {
-          if (!isCancelled && Array.isArray(lkParticipants) && lkParticipants.length > 0) {
+          if (!isCancelled && Array.isArray(lkParticipants)) {
+            const currentLkIds = new Set(
+              lkParticipants.map((p) => p.id).filter((id) => Boolean(id) && id !== userId)
+            );
+            const previousLkIds = lkParticipantIdsRef.current;
+            const departedIds = new Set<string>();
+            previousLkIds.forEach((id) => {
+              if (!currentLkIds.has(id)) {
+                departedIds.add(id);
+              }
+            });
+            lkParticipantIdsRef.current = currentLkIds;
+
+            if (remoteStreamOwnerRef.current && departedIds.has(remoteStreamOwnerRef.current)) {
+              remoteStreamOwnerRef.current = null;
+              setRemoteStream(null);
+            }
+
             setRemoteParticipants((prev) => {
-              const updated = [...prev];
+              const filtered = prev.filter((p) => !departedIds.has(p.id));
+              const updated = [...filtered];
               lkParticipants.forEach((p) => {
-                if (p.id !== userId) {
+                if (p.id && p.id !== userId) {
                   const existingIdx = updated.findIndex((u) => u.id === p.id);
                   const entry: Participant = {
                     id: p.id,
@@ -438,6 +461,10 @@ export function ClassroomView({
         if (!payload?.id || payload.id === userId) return;
 
         if (payload.action === 'leave' || payload.isOnline === false) {
+          if (remoteStreamOwnerRef.current === payload.id) {
+            remoteStreamOwnerRef.current = null;
+            setRemoteStream(null);
+          }
           setRemoteParticipants((prev) => prev.filter((p) => p.id !== payload.id));
           return;
         }

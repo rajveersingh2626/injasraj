@@ -1,8 +1,25 @@
+import { z } from 'zod';
 import {
   IMediaSession,
   ConnectionQuality,
   createDefaultQuality,
 } from '../../types/media';
+
+const ParticipantMetadataSchema = z.object({
+  role: z.enum(['teacher', 'student']).optional(),
+});
+
+function parseParticipantRole(metadata?: string | null): 'teacher' | 'student' {
+  if (!metadata) return 'student';
+  try {
+    const raw = JSON.parse(metadata);
+    const parsed = ParticipantMetadataSchema.safeParse(raw);
+    if (parsed.success && parsed.data.role) {
+      return parsed.data.role;
+    }
+  } catch {}
+  return 'student';
+}
 
 export class LiveKitMediaSession implements IMediaSession {
   private url: string;
@@ -147,8 +164,8 @@ export class LiveKitMediaSession implements IMediaSession {
         this.emitParticipants();
       });
 
-      this.room.on(RoomEvent.ParticipantDisconnected, () => {
-        this.emitParticipants();
+      this.room.on(RoomEvent.ParticipantDisconnected, (participant: any) => {
+        this.handleParticipantDisconnected(participant);
       });
 
       this.room.on(RoomEvent.TrackMuted, (_pub: any, _participant: any) => {
@@ -272,7 +289,7 @@ export class LiveKitMediaSession implements IMediaSession {
           result.push({
             id: p.identity || p.sid,
             name: p.name || p.identity,
-            role: p.metadata ? JSON.parse(p.metadata)?.role : 'student',
+            role: parseParticipantRole(p.metadata),
             isMicOn,
             isCameraOn,
           });
@@ -298,7 +315,49 @@ export class LiveKitMediaSession implements IMediaSession {
     }
   }
 
+  public handleParticipantDisconnected(participant: any): void {
+    const ids = [participant?.identity, participant?.sid].filter(Boolean) as string[];
+    for (const id of ids) {
+      const stream = this.remoteParticipantStreams.get(id);
+      if (stream) {
+        try {
+          stream.getTracks?.().forEach((t: MediaStreamTrack) => {
+            try {
+              t.stop?.();
+            } catch {}
+          });
+        } catch {}
+        this.remoteParticipantStreams.delete(id);
+      }
+      if (typeof document !== 'undefined') {
+        document.querySelectorAll(`[data-livekit-audio="${id}"]`).forEach((el) => {
+          try {
+            (el as HTMLAudioElement).pause?.();
+            (el as HTMLAudioElement).srcObject = null;
+          } catch {}
+          el.remove();
+        });
+      }
+    }
+    this.emitParticipants();
+  }
+
   disconnect(): void {
+    this.remoteParticipantStreams.forEach((stream) => {
+      try {
+        stream.getTracks?.().forEach((t: MediaStreamTrack) => t.stop?.());
+      } catch {}
+    });
+    this.remoteParticipantStreams.clear();
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll('[data-livekit-audio]').forEach((el) => {
+        try {
+          (el as HTMLAudioElement).pause?.();
+          (el as HTMLAudioElement).srcObject = null;
+        } catch {}
+        el.remove();
+      });
+    }
     if (this.room) {
       try {
         this.room.disconnect();

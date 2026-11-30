@@ -145,6 +145,12 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           t.removeEventListener('unmute', handleTrackUnmute);
         }
       });
+      if (videoEl) {
+        try {
+          videoEl.pause?.();
+        } catch {}
+        videoEl.srcObject = null;
+      }
     };
   }, [stream, track, isVideoDisabled]);
 
