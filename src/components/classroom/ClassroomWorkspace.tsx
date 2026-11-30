@@ -810,7 +810,17 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
       } else if (eventName === 'chat-permission-update') {
         setIsChatEnabledForStudents(Boolean(payload?.enabled));
       } else if (eventName === 'timer-state') {
-        setRemoteTimerState(payload);
+        const TimerStateSchema = z.object({
+          mode: z.enum(['countdown', 'stopwatch']),
+          remainingSeconds: z.number().nonnegative(),
+          initialSeconds: z.number().nonnegative(),
+          isRunning: z.boolean(),
+          isAlarm: z.boolean(),
+        });
+        const parsed = TimerStateSchema.safeParse(payload);
+        if (parsed.success) {
+          setRemoteTimerState(parsed.data);
+        }
       } else if (eventName === 'orientation-change') {
         const parsed = z
           .object({ orientation: z.enum(['portrait', '16:9']) })
@@ -2402,20 +2412,22 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            data-testid="toggle-timer-btn"
-            aria-label="Toggle Classroom Timer"
-            onClick={() => setIsTimerOpen((prev) => !prev)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all duration-150 cursor-pointer active:scale-95 ${
-              isTimerOpen
-                ? 'bg-amber-500/20 text-amber-700 border-amber-400/40'
-                : 'bg-zinc-100 text-zinc-700 border-zinc-200 hover:bg-zinc-200/60'
-            }`}
-          >
-            <TimerIcon className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Timer</span>
-          </button>
+          {role === 'teacher' && (
+            <button
+              type="button"
+              data-testid="toggle-timer-btn"
+              aria-label="Toggle Classroom Timer"
+              onClick={() => setIsTimerOpen((prev) => !prev)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all duration-150 cursor-pointer active:scale-95 ${
+                isTimerOpen
+                  ? 'bg-amber-500/20 text-amber-700 border-amber-400/40'
+                  : 'bg-zinc-100 text-zinc-700 border-zinc-200 hover:bg-zinc-200/60'
+              }`}
+            >
+              <TimerIcon className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Timer</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -2814,16 +2826,42 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
         />
       </footer>
 
-      {/* Floating Classroom Timer HUD */}
-      <ClassroomTimerWidget
-        isOpen={isTimerOpen}
-        onClose={() => setIsTimerOpen(false)}
-        isTeacher={role === 'teacher'}
-        onBroadcastTimerState={(state) => {
-          whiteboardAdapter?.broadcastCustomEvent?.('timer-state', state);
-        }}
-        remoteTimerState={remoteTimerState}
-      />
+      {/* Pinned Student Countdown Bar (when teacher starts timer) */}
+      {role === 'student' &&
+        remoteTimerState &&
+        (remoteTimerState.isRunning || remoteTimerState.isAlarm) && (
+          <div
+            data-testid="student-pinned-timer"
+            role="timer"
+            aria-live="polite"
+            className={`fixed top-14 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-4 py-1.5 rounded-full border shadow-lg text-xs font-mono font-semibold backdrop-blur-md ${
+              remoteTimerState.isAlarm
+                ? 'bg-rose-600 text-white border-rose-400 animate-pulse'
+                : 'bg-zinc-950/95 text-amber-300 border-zinc-800'
+            }`}
+          >
+            <TimerIcon className="w-3.5 h-3.5" />
+            <span>
+              {`${String(Math.floor(remoteTimerState.remainingSeconds / 60)).padStart(2, '0')}:${String(
+                remoteTimerState.remainingSeconds % 60
+              ).padStart(2, '0')}`}
+            </span>
+            {remoteTimerState.isAlarm && <span>Time&apos;s Up!</span>}
+          </div>
+        )}
+
+      {/* Floating Classroom Timer HUD (Teacher only) */}
+      {role === 'teacher' && (
+        <ClassroomTimerWidget
+          isOpen={isTimerOpen}
+          onClose={() => setIsTimerOpen(false)}
+          isTeacher={true}
+          onBroadcastTimerState={(state) => {
+            whiteboardAdapter?.broadcastCustomEvent?.('timer-state', state);
+          }}
+          remoteTimerState={remoteTimerState}
+        />
+      )}
 
       {/* Synchronized Lesson Media Player */}
       <ClassroomVideoSync
