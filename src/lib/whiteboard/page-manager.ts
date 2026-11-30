@@ -150,6 +150,35 @@ export class WhiteboardPageManager {
   }
 
   /**
+   * Marks or unmarks a page as the dedicated screen-share tab in-place.
+   */
+  public setPageScreenShare(pageId: string, isScreenShareTab: boolean): boolean {
+    const page = this.pages.find((p) => p.id === pageId);
+    if (!page) return false;
+    page.isScreenShareTab = isScreenShareTab;
+    return true;
+  }
+
+  /**
+   * Updates the lock state of a specific page in-place.
+   */
+  public setPageLocked(pageId: string, isLocked: boolean): boolean {
+    const page = this.pages.find((p) => p.id === pageId);
+    if (!page) return false;
+    page.isLocked = isLocked;
+    return true;
+  }
+
+  /**
+   * Updates the lock state of all pages in-place (used by Global Lock).
+   */
+  public setAllPagesLocked(isLocked: boolean): void {
+    this.pages.forEach((page) => {
+      page.isLocked = isLocked;
+    });
+  }
+
+  /**
    * Retrieves a page by its 0-based index, or undefined if index out of bounds.
    */
   public getPageByIndex(index: number): WhiteboardPage | undefined {

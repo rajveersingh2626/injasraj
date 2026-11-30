@@ -1377,12 +1377,8 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
       // Add dedicated screen share tab
       const tabTitle = sharer === 'You' || sharer === 'Your' ? 'Your Screen Share' : `${sharer}'s Screen`;
       screenSharePage = pageManagerRef.current.addPage(tabTitle);
+      pageManagerRef.current.setPageScreenShare(screenSharePage.id, true);
       screenSharePage.isScreenShareTab = true;
-      // Keep Manager and state in perfect sync
-      const targetInManager = pageManagerRef.current.getPageById(screenSharePage.id);
-      if (targetInManager) {
-        targetInManager.isScreenShareTab = true;
-      }
       setPages([...pageManagerRef.current.getAllPages()]);
     }
     // Switch to the screen share tab
@@ -1597,6 +1593,22 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
   };
 
   const handleDeletePage = (pageId: string) => {
+    const targetPage = pageManagerRef.current.getPageById(pageId);
+    if (targetPage?.isScreenShareTab) {
+      if (isScreenSharing || localScreenStreamRef.current) {
+        void handleStopScreenShare();
+      } else {
+        setRemoteScreenStream(null);
+        setScreenSharerName(undefined);
+        closeScreenShareTab();
+        whiteboardAdapter?.broadcastCustomEvent?.('screen-share-state', {
+          isSharing: false,
+          sharerId: userId,
+        });
+      }
+      return;
+    }
+
     pageManagerRef.current.deletePage(pageId);
     setPages(pageManagerRef.current.getAllPages());
     const newActive = pageManagerRef.current.getActivePage();
