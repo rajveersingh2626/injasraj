@@ -65,15 +65,16 @@ export async function GET(request: NextRequest) {
         ? userId.trim()
         : `${username.trim()}__${Math.random().toString(36).substring(2, 7)}`;
 
-    const at = new AccessToken(apiKey, apiSecret, {
-      identity: participantIdentity,
-      name: username.trim(),
-    });
-
     const teacherSession = verifyTeacherSessionCookie(
       request.cookies.get(TEACHER_COOKIE_NAME)?.value
     );
     const isTeacher = role.toLowerCase() === 'teacher' && Boolean(teacherSession);
+
+    const at = new AccessToken(apiKey, apiSecret, {
+      identity: participantIdentity,
+      name: username.trim(),
+      metadata: JSON.stringify({ role: isTeacher ? 'teacher' : 'student' }),
+    });
 
     at.addGrant({
       room: trimmedRoom,

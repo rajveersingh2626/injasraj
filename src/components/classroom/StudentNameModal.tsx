@@ -1,17 +1,28 @@
 'use client';
 
-import React, { useState } from 'react';
-import { User, ArrowRight, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { User, ArrowRight } from 'lucide-react';
+import { z } from 'zod';
 import { GlassButton } from '../ui/GlassButton';
 
 export interface StudentNameModalProps {
   isOpen: boolean;
   initialName?: string;
+  roomId?: string;
   onJoin: (name: string) => void;
 }
 
 export const STUDENT_NAME_STORAGE_KEY = 'injasraj_student_name';
 export const STUDENT_DEVICE_ID_STORAGE_KEY = 'injasraj_student_device_id';
+
+const StudentRoomSessionSchema = z.object({
+  name: z.string().trim().min(1),
+  deviceId: z.string().trim().min(1),
+});
+
+export function getStudentRoomSessionStorageKey(roomId: string): string {
+  return `injasraj_student_session_${roomId}`;
+}
 
 export function getOrCreateStudentDeviceId(): string {
   if (typeof window === 'undefined') return 'server_student_device';
@@ -27,13 +38,48 @@ export function getOrCreateStudentDeviceId(): string {
   }
 }
 
+export function saveStudentRoomSession(roomId: string, name: string, deviceId?: string): void {
+  if (typeof window === 'undefined') return;
+  const trimmed = name.trim();
+  if (!trimmed || !roomId) return;
+  const resolvedDeviceId = deviceId || getOrCreateStudentDeviceId();
+  try {
+    localStorage.setItem(
+      getStudentRoomSessionStorageKey(roomId),
+      JSON.stringify({ name: trimmed, deviceId: resolvedDeviceId })
+    );
+    localStorage.setItem(STUDENT_NAME_STORAGE_KEY, trimmed);
+  } catch {}
+}
+
+export function getStudentRoomSession(roomId: string): { name: string; deviceId: string } | null {
+  if (typeof window === 'undefined' || !roomId) return null;
+  try {
+    const raw = localStorage.getItem(getStudentRoomSessionStorageKey(roomId));
+    if (!raw) return null;
+    const parsed = StudentRoomSessionSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) return null;
+    if (parsed.data.name.toLowerCase() === 'student') return null;
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
 export const StudentNameModal: React.FC<StudentNameModalProps> = ({
   isOpen,
   initialName = '',
+  roomId,
   onJoin,
 }) => {
   const [name, setName] = useState<string>(initialName);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialName && initialName.trim()) {
+      setName(initialName.trim());
+    }
+  }, [initialName]);
 
   if (!isOpen) return null;
 
@@ -46,7 +92,11 @@ export const StudentNameModal: React.FC<StudentNameModalProps> = ({
     }
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem(STUDENT_NAME_STORAGE_KEY, trimmed);
+        if (roomId) {
+          saveStudentRoomSession(roomId, trimmed);
+        } else {
+          localStorage.setItem(STUDENT_NAME_STORAGE_KEY, trimmed);
+        }
       } catch {}
     }
     onJoin(trimmed);

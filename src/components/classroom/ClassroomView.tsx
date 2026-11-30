@@ -24,7 +24,13 @@ import {
   getTeacherSession,
 } from '../../lib/auth/teacher-auth';
 import { recordRoomJoin, getRoomById } from '../../lib/classroom/room-manager';
-import { StudentNameModal, STUDENT_NAME_STORAGE_KEY, getOrCreateStudentDeviceId } from './StudentNameModal';
+import {
+  StudentNameModal,
+  STUDENT_NAME_STORAGE_KEY,
+  getOrCreateStudentDeviceId,
+  getStudentRoomSession,
+  saveStudentRoomSession,
+} from './StudentNameModal';
 import { Participant } from '../whiteboard/tabs/PeopleTab';
 import { Lock, LogIn, AlertOctagon, ArrowLeft } from 'lucide-react';
 
@@ -80,24 +86,34 @@ export function ClassroomView({
   const lkParticipantIdsRef = useRef<Set<string>>(new Set());
   const remoteStreamOwnerRef = useRef<string | null>(null);
 
-  // Client-side hydration sync for storage-based auth and user profile
+  // Client-side hydration sync for storage-based auth and room-linked student session
   useEffect(() => {
     const resolved = resolveUserClassroomRole(role);
     setActiveRole(resolved);
 
     if (resolved === 'student') {
+      const roomSession = getStudentRoomSession(roomId);
+      if (roomSession) {
+        setResolvedStudentName(roomSession.name);
+        setResolvedUserId((prev) => propUserId || `student_${roomSession.deviceId}` || prev);
+        setIsNameModalOpen(false);
+        return;
+      }
+
+      let hasStoredName = false;
       try {
         const stored = localStorage.getItem(STUDENT_NAME_STORAGE_KEY);
-        if (stored && stored.trim() !== '') {
+        if (stored && stored.trim() !== '' && stored.trim().toLowerCase() !== 'student') {
           setResolvedStudentName(stored.trim());
+          hasStoredName = true;
         }
       } catch {}
-      // Always give students the option/prompt to fill or confirm their name when joining class
-      if (!userName || userName.trim() === '' || userName.trim().toLowerCase() === 'student') {
+
+      if ((!userName || userName.trim() === '' || userName.trim().toLowerCase() === 'student') && !hasStoredName) {
         setIsNameModalOpen(true);
       }
     }
-  }, [role, userName]);
+  }, [role, userName, roomId, propUserId]);
 
   // Track room join & stamp 15m instant timer on direct entry
   useEffect(() => {
@@ -256,6 +272,15 @@ export function ClassroomView({
     let isCancelled = false;
 
     const connectSession = async () => {
+      // Wait for student name before minting a LiveKit token so teacher never sees generic "Student"
+      if (
+        activeMediaSession instanceof LiveKitMediaSession &&
+        activeRole === 'student' &&
+        (!localName || localName.trim().toLowerCase() === 'student')
+      ) {
+        return;
+      }
+
       // Connect signaling & WebRTC / LiveKit
       try {
         if (activeMediaSession instanceof LiveKitMediaSession) {
@@ -406,7 +431,7 @@ export function ClassroomView({
         activeMediaSession.disconnect();
       }
     };
-  }, [activeMediaSession, roomId, userId]);
+  }, [activeMediaSession, roomId, userId, activeRole, localName]);
 
   // Handle leaving the classroom
   const handleLeave = () => {
@@ -574,7 +599,9 @@ export function ClassroomView({
       <StudentNameModal
         isOpen={isNameModalOpen}
         initialName={resolvedStudentName}
+        roomId={roomId}
         onJoin={(name) => {
+          saveStudentRoomSession(roomId, name);
           setResolvedStudentName(name);
           setIsNameModalOpen(false);
         }}
