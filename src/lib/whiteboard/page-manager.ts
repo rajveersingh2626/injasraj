@@ -230,10 +230,11 @@ export class WhiteboardPageManager {
   public addPage(
     title?: string,
     backgroundPdfUrl?: string,
-    backgroundPdfPage?: number
+    backgroundPdfPage?: number,
+    explicitId?: string
   ): WhiteboardPage {
     const newPageNumber = this.pages.length + 1;
-    const newId = generatePageId();
+    const newId = explicitId && explicitId.trim().length > 0 ? explicitId.trim() : generatePageId();
     const resolvedTitle =
       title && title.trim().length > 0 ? title.trim() : `Page ${newPageNumber}`;
 
@@ -253,6 +254,39 @@ export class WhiteboardPageManager {
     this.pages.push(newPage);
     this.reindexPages();
     return this.clonePage(newPage);
+  }
+
+  /**
+   * Reconciles the page list to match the teacher's authoritative tab list (SSOT).
+   * Preserves local canvasJson/pdfDocument for pages whose IDs still exist.
+   */
+  public replacePagesFromSync(
+    syncedPages: { id: string; title?: string; pageNumber?: number; isLocked?: boolean }[],
+    activePageId: string
+  ): void {
+    if (!Array.isArray(syncedPages) || syncedPages.length === 0) return;
+    const existingById = new Map(this.pages.map((p) => [p.id, p]));
+    this.pages = syncedPages.map((sp, idx) => {
+      const existing = existingById.get(sp.id);
+      if (existing) {
+        return {
+          ...existing,
+          pageNumber: sp.pageNumber ?? idx + 1,
+          title: sp.title ?? existing.title,
+          isLocked: sp.isLocked ?? existing.isLocked,
+        };
+      }
+      const created = createDefaultWhiteboardPage(
+        sp.id,
+        sp.pageNumber ?? idx + 1,
+        sp.title || `Page ${idx + 1}`
+      );
+      created.isLocked = Boolean(sp.isLocked);
+      return created;
+    });
+    this.reindexPages();
+    const hasActive = this.pages.some((p) => p.id === activePageId);
+    this.activePageId = hasActive ? activePageId : this.pages[0].id;
   }
 
   /**

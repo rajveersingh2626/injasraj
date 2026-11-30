@@ -11,6 +11,8 @@ export interface BrowserTabBarProps {
   onRenameTab?: (pageId: string, newTitle: string) => void;
   onToggleLockTab?: (pageId: string, locked: boolean) => void;
   isTeacher?: boolean;
+  isGloballyLocked?: boolean;
+  tabLocks?: Record<string, boolean>;
 }
 
 export const BrowserTabBar: React.FC<BrowserTabBarProps> = ({
@@ -22,6 +24,8 @@ export const BrowserTabBar: React.FC<BrowserTabBarProps> = ({
   onRenameTab,
   onToggleLockTab,
   isTeacher = true,
+  isGloballyLocked = false,
+  tabLocks,
 }) => {
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -69,10 +73,15 @@ export const BrowserTabBar: React.FC<BrowserTabBarProps> = ({
           const isActive = page.id === activePageId;
           const isEditing = editingTabId === page.id;
           const isScreenShare = Boolean(page.isScreenShareTab);
+          const isTabLocked = Boolean(
+            isGloballyLocked || page.isLocked || tabLocks?.[page.id]
+          );
 
           return (
             <div
               key={page.id}
+              role="tab"
+              aria-selected={isActive}
               data-testid={`tab-${page.id}`}
               onClick={() => {
                 if (isTeacher) {
@@ -119,29 +128,36 @@ export const BrowserTabBar: React.FC<BrowserTabBarProps> = ({
                 <button
                   type="button"
                   data-testid={`lock-tab-${page.id}`}
-                  aria-label={page.isLocked ? `Unlock tab ${page.title || idx + 1}` : `Lock tab ${page.title || idx + 1}`}
+                  aria-label={isTabLocked ? `Unlock tab ${page.title || idx + 1}` : `Lock tab ${page.title || idx + 1}`}
+                  aria-pressed={isTabLocked}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onToggleLockTab?.(page.id, !page.isLocked);
+                    onToggleLockTab?.(page.id, !isTabLocked);
                   }}
-                  className={`p-0.5 rounded transition-colors shrink-0 ${
-                    page.isLocked
+                  className={`p-0.5 rounded transition-colors duration-150 cursor-pointer active:scale-[0.97] shrink-0 ${
+                    isTabLocked
                       ? 'text-rose-600 bg-rose-50 hover:bg-rose-100'
                       : 'text-zinc-400 hover:text-zinc-700 hover:bg-zinc-200/70'
                   }`}
-                  title={page.isLocked ? "Tab locked for students (click to unlock)" : "Tab unlocked (click to lock for students)"}
+                  title={
+                    isGloballyLocked
+                      ? "Global lock active — all tabs locked for students (click to unlock this tab)"
+                      : isTabLocked
+                        ? "Tab locked for students (click to unlock)"
+                        : "Tab unlocked (click to lock for students)"
+                  }
                 >
-                  {page.isLocked ? (
+                  {isTabLocked ? (
                     <Lock className="w-3.5 h-3.5 text-rose-600" />
                   ) : (
                     <Unlock className="w-3.5 h-3.5 opacity-60 group-hover:opacity-100" />
                   )}
                 </button>
               ) : (
-                page.isLocked && (
+                isTabLocked && (
                   <span
                     data-testid={`locked-indicator-${page.id}`}
-                    title="This tab is locked by the tutor"
+                    title={isGloballyLocked ? "Whiteboard locked globally by the tutor" : "This tab is locked by the tutor"}
                     className="flex items-center text-rose-500 shrink-0"
                   >
                     <Lock className="w-3 h-3 text-rose-500" />

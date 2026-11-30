@@ -638,14 +638,25 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
         }
       } else if (delta.type === 'page-switch') {
         if (delta.pageId) {
+          if (!pageManagerRef.current.getPageById(delta.pageId)) {
+            pageManagerRef.current.addPage(delta.properties?.title, undefined, undefined, delta.pageId);
+          }
+          if (engineRef.current) {
+            const curId = pageManagerRef.current.getActivePageId();
+            if (curId && curId !== delta.pageId) {
+              pageManagerRef.current.updatePageCanvas(curId, engineRef.current.exportJson());
+            }
+          }
           pageManagerRef.current.setActivePage(delta.pageId);
           const idx = pageManagerRef.current.getActivePageIndex();
           setCurrentPageIndex(idx + 1);
           setPages([...pageManagerRef.current.getAllPages()]);
           const target = pageManagerRef.current.getActivePage();
           if (engineRef.current && target) {
-            if (target.canvasJson) {
+            if (target.canvasJson && target.canvasJson.objects && target.canvasJson.objects.length > 0) {
               engineRef.current.loadJson(target.canvasJson);
+            } else {
+              engineRef.current.clearCurrentPage(true);
             }
             const resolvedBg =
               target.backgroundImageUrl ||
@@ -653,6 +664,8 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
               target.thumbnailUrl;
             if (resolvedBg) {
               engineRef.current.setBackgroundImage(resolvedBg).catch(() => {});
+            } else {
+              engineRef.current.clearBackgroundImage();
             }
           }
         }
@@ -664,7 +677,11 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
         }
       } else if (delta.type === 'page-added') {
         if (delta.pageId && !pageManagerRef.current.getPageById(delta.pageId)) {
-          pageManagerRef.current.addPage(delta.properties?.title);
+          pageManagerRef.current.addPage(delta.properties?.title, undefined, undefined, delta.pageId);
+          if (role === 'student') {
+            pageManagerRef.current.setActivePage(delta.pageId);
+            setCurrentPageIndex(pageManagerRef.current.getActivePageIndex() + 1);
+          }
           setPages(pageManagerRef.current.getAllPages());
           propOnPagesChange?.(pageManagerRef.current.getAllPages());
         }
@@ -766,6 +783,39 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
           .safeParse(payload);
         if (parsed.success) {
           setStageAspect(parsed.data.orientation);
+        }
+      } else if (eventName === 'tabs-sync') {
+        const TabsSyncSchema = z.object({
+          pages: z
+            .array(
+              z.object({
+                id: z.string().min(1),
+                title: z.string().optional(),
+                pageNumber: z.number().optional(),
+                isLocked: z.boolean().optional(),
+              })
+            )
+            .min(1),
+          activePageId: z.string().min(1),
+        });
+        const parsed = TabsSyncSchema.safeParse(payload);
+        if (parsed.success && role === 'student') {
+          pageManagerRef.current.replacePagesFromSync(
+            parsed.data.pages,
+            parsed.data.activePageId
+          );
+          const syncedPages = pageManagerRef.current.getAllPages();
+          setPages(syncedPages);
+          setCurrentPageIndex(pageManagerRef.current.getActivePageIndex() + 1);
+          const activeTarget = pageManagerRef.current.getActivePage();
+          if (engineRef.current && activeTarget) {
+            if (activeTarget.canvasJson?.objects?.length > 0) {
+              engineRef.current.loadJson(activeTarget.canvasJson);
+            } else {
+              engineRef.current.clearCurrentPage(true);
+            }
+          }
+          propOnPagesChange?.(syncedPages);
         }
       } else if (eventName === 'viewport-change') {
         setRemoteViewport(payload);
@@ -1530,6 +1580,8 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
 
   // Page Navigation Handlers
   const handlePageChange = (pageNum: number) => {
+    // Teacher is the single source of truth for active page; students auto-follow teacher
+    if (role === 'student') return;
     const target = pageManagerRef.current.getPageByIndex(pageNum - 1);
     if (target) {
       if (engineRef.current) {
@@ -1660,6 +1712,8 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
   };
 
   const handleSelectPage = (pageId: string) => {
+    // Teacher is single source of truth; students stay locked to teacher's active tab
+    if (role === 'student') return;
     if (engineRef.current) {
       const curId = pageManagerRef.current.getActivePageId();
       pageManagerRef.current.updatePageCanvas(curId, engineRef.current.exportJson());
