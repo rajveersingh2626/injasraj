@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   History,
   Presentation,
@@ -8,7 +8,7 @@ import {
   Clock,
   Calendar,
   Layers,
-  Sparkles,
+  AlertTriangle,
 } from 'lucide-react';
 import { PastClassRecord } from '@/lib/classroom/past-classes';
 import { formatDuration } from '@/components/classroom/EndClassSummaryModal';
@@ -26,6 +26,8 @@ export const PastClassesManager: React.FC<PastClassesManagerProps> = ({
   onLaunchWithWhiteboard,
   className = '',
 }) => {
+  const [pendingDeleteItem, setPendingDeleteItem] = useState<PastClassRecord | null>(null);
+
   return (
     <div
       data-testid="past-classes-manager"
@@ -79,7 +81,7 @@ export const PastClassesManager: React.FC<PastClassesManagerProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => onDeletePastClass(item.id)}
+                    onClick={() => setPendingDeleteItem(item)}
                     data-testid={`delete-past-${item.id}`}
                     aria-label={`Delete record for ${item.title}`}
                     title="Delete Record"
@@ -118,6 +120,57 @@ export const PastClassesManager: React.FC<PastClassesManagerProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {pendingDeleteItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-past-class-title"
+          data-testid="delete-past-class-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/80 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-zinc-900 border border-zinc-800 p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3
+                  id="delete-past-class-title"
+                  className="text-base font-semibold text-zinc-100"
+                >
+                  Are you sure you want to delete this class?
+                </h3>
+                <p className="text-xs text-zinc-400">
+                  This will permanently remove <span className="text-zinc-200 font-medium">{pendingDeleteItem.title}</span> and its saved whiteboard history.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                data-testid="cancel-delete-past-class-btn"
+                onClick={() => setPendingDeleteItem(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-300 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-delete-past-class-btn"
+                onClick={() => {
+                  onDeletePastClass(pendingDeleteItem.id);
+                  setPendingDeleteItem(null);
+                }}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 transition-colors cursor-pointer"
+              >
+                Delete Class
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

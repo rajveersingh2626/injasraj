@@ -8,6 +8,7 @@
  * - Backed by Supabase public.lessons and public.whiteboard_sessions tables (SSOT).
  */
 
+import { z } from 'zod';
 import {
   WhiteboardSessionRecord,
   loadWhiteboardSession,
@@ -18,6 +19,17 @@ import { createBrowserClient } from '../supabase/client';
 import { CANONICAL_TEACHER_ID } from '../auth/teacher-auth';
 
 export const PAST_CLASSES_STORAGE_KEY = 'injasraj_past_classes_v1';
+
+const PastClassRecordSchema = z.object({
+  id: z.string(),
+  roomId: z.string(),
+  title: z.string(),
+  date: z.string(),
+  durationSeconds: z.number(),
+  pageCount: z.number(),
+  thumbnailUrl: z.string().optional(),
+  whiteboardSnapshot: z.any().optional(),
+});
 
 export interface PastClassRecord {
   id: string;
@@ -35,7 +47,8 @@ function loadStoredPastClasses(): PastClassRecord[] {
   try {
     const raw = localStorage.getItem(PAST_CLASSES_STORAGE_KEY);
     if (!raw) return [];
-    return JSON.parse(raw) as PastClassRecord[];
+    const parsed = z.array(PastClassRecordSchema).safeParse(JSON.parse(raw));
+    return parsed.success ? (parsed.data as PastClassRecord[]) : [];
   } catch {
     return [];
   }
@@ -222,13 +235,42 @@ export async function getPastClassWhiteboard(
 }
 
 /**
- * Deletes a past class record from storage by record ID.
+ * Deletes a past class record and its whiteboard history from localStorage and Supabase.
  */
 export function deletePastClass(id: string): boolean {
   const records = loadStoredPastClasses();
-  const filtered = records.filter((r) => r.id !== id);
+  const target = records.find((r) => r.id === id || r.roomId === id);
+  const filtered = records.filter((r) => r.id !== id && r.roomId !== id);
   if (filtered.length !== records.length) {
     saveStoredPastClasses(filtered);
+
+    const targetRoomId = target?.roomId || id;
+    if (typeof window !== 'undefined' && targetRoomId) {
+      try {
+        localStorage.removeItem(`injasraj_wb_session_${targetRoomId}`);
+        localStorage.removeItem(`whiteboard_session_${targetRoomId}`);
+        localStorage.removeItem(`injasraj_whiteboard_${targetRoomId}`);
+      } catch {}
+    }
+
+    try {
+      const supabase = createBrowserClient();
+      if (supabase && typeof supabase.from === 'function') {
+        if (targetRoomId) {
+          Promise.resolve(
+            supabase.from('whiteboard_sessions').delete().eq('room_id', targetRoomId)
+          ).catch(() => {});
+          Promise.resolve(
+            supabase.from('lessons').delete().eq('room_id', targetRoomId)
+          ).catch(() => {});
+        } else {
+          Promise.resolve(
+            supabase.from('lessons').delete().eq('id', id)
+          ).catch(() => {});
+        }
+      }
+    } catch {}
+
     return true;
   }
   return false;
