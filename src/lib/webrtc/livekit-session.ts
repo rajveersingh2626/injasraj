@@ -94,6 +94,9 @@ export class LiveKitMediaSession implements IMediaSession {
       });
 
       this.room.on(RoomEvent.TrackSubscribed, (track: any, publication: any, participant: any) => {
+        if (participant && participant === this.room?.localParticipant) {
+          return;
+        }
         const isScreenShare =
           track.source === Track.Source.ScreenShare ||
           publication?.source === Track.Source.ScreenShare ||
@@ -501,8 +504,8 @@ export class LiveKitMediaSession implements IMediaSession {
   }
 
   getRemoteStream(participantId?: string): MediaStream | null {
-    if (participantId && this.remoteParticipantStreams.has(participantId)) {
-      return this.remoteParticipantStreams.get(participantId)!;
+    if (participantId) {
+      return this.remoteParticipantStreams.get(participantId) || null;
     }
     return this.remoteParticipantStreams.values().next().value || null;
   }

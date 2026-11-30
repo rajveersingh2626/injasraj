@@ -2559,7 +2559,12 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
                     <VideoCard
                       participantName={peer.name}
                       roleBadge="Student"
-                      stream={(peer as any).stream || (idx === 0 ? remoteStream : null) || (mediaSession as any)?.getRemoteStream?.(peer.id) || null}
+                      stream={
+                        (peer as any).stream ||
+                        (mediaSession as any)?.getRemoteStream?.(peer.id) ||
+                        (idx === 0 && !(mediaSession as any)?.getRemoteStream ? remoteStream : null) ||
+                        null
+                      }
                       isLocal={false}
                       isCameraOff={peer.isCameraOn !== undefined ? !peer.isCameraOn : false}
                       isAudioMuted={peer.isMicOn !== undefined ? !peer.isMicOn : false}
@@ -2604,7 +2609,12 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
                   <VideoCard
                     participantName={teacherPeer?.name || 'Teacher'}
                     roleBadge="Teacher"
-                    stream={(teacherPeer as any)?.stream || remoteStream || (mediaSession as any)?.getRemoteStream?.(teacherPeer?.id) || null}
+                    stream={
+                      (teacherPeer as any)?.stream ||
+                      (teacherPeer?.id ? (mediaSession as any)?.getRemoteStream?.(teacherPeer.id) : null) ||
+                      (!(mediaSession as any)?.getRemoteStream ? remoteStream : null) ||
+                      null
+                    }
                     isLocal={false}
                     isCameraOff={teacherPeer?.isCameraOn !== undefined ? !teacherPeer.isCameraOn : isRemoteCameraOff}
                     isAudioMuted={teacherPeer?.isMicOn !== undefined ? !teacherPeer.isMicOn : isRemoteAudioMuted}
