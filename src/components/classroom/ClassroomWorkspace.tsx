@@ -474,12 +474,23 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
     initialPermissions || { ...defaultWhiteboardPermissions(), isLockedGlobally: false }
   );
 
+  // Sync page lock states with authoritative permissions
+  const syncPagesWithPermissions = useCallback((perms: WhiteboardPermissions) => {
+    const allPages = pageManagerRef.current.getAllPages();
+    allPages.forEach((p) => {
+      const locked = Boolean(perms.isLockedGlobally || perms.tabLocks?.[p.id]);
+      pageManagerRef.current.setPageLocked(p.id, locked);
+    });
+    setPages(pageManagerRef.current.getAllPages());
+  }, []);
+
   // Sync prop changes for initialPermissions and initialPages
   useEffect(() => {
     if (initialPermissions) {
       setPermissions(initialPermissions);
+      syncPagesWithPermissions(initialPermissions);
     }
-  }, [initialPermissions]);
+  }, [initialPermissions, syncPagesWithPermissions]);
 
   useEffect(() => {
     if (initialPages && initialPages.length > 0) {
@@ -646,6 +657,7 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
       } else if (delta.type === 'permissions-update') {
         if (delta.permissions) {
           setPermissions(delta.permissions);
+          syncPagesWithPermissions(delta.permissions);
           propOnPermissionsChange?.(delta.permissions);
         }
       } else if (delta.type === 'page-added') {
@@ -729,16 +741,14 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
         }
       } else if (eventName === 'tab-lock-update') {
         if (payload?.pageId) {
-          const targetPage = pageManagerRef.current.getPageById(payload.pageId);
-          if (targetPage) {
-            targetPage.isLocked = Boolean(payload.isLocked);
-            setPages([...pageManagerRef.current.getAllPages()]);
-          }
+          const nextLocked = Boolean(payload.isLocked);
+          pageManagerRef.current.setPageLocked(payload.pageId, nextLocked);
+          setPages(pageManagerRef.current.getAllPages());
           setPermissions((prev) => ({
             ...prev,
             tabLocks: {
               ...prev.tabLocks,
-              [payload.pageId]: Boolean(payload.isLocked),
+              [payload.pageId]: nextLocked,
             },
           }));
         }
@@ -958,6 +968,28 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
     [role, whiteboardAdapter]
   );
 
+  const currentActivePageId =
+    pages[currentPageIndex - 1]?.id ||
+    pageManagerRef.current.getActivePageId() ||
+    pages[0]?.id ||
+    'page-1';
+  const activeWhiteboardPage = useMemo(() => {
+    return (
+      pages.find((p) => p.id === currentActivePageId) ||
+      pageManagerRef.current.getPageById(currentActivePageId) ||
+      pages[currentPageIndex - 1] ||
+      null
+    );
+  }, [pages, currentActivePageId, currentPageIndex]);
+  const isStudentGranted = Boolean(permissions.studentDrawingGranted?.[userId]);
+  const isCurrentTabLocked = Boolean(
+    activeWhiteboardPage?.isLocked || permissions.tabLocks?.[currentActivePageId]
+  );
+  const isStudentReadOnly =
+    role === 'student' &&
+    (sessionStatus === 'waiting' ||
+      ((Boolean(permissions.isLockedGlobally) || isCurrentTabLocked) && !isStudentGranted));
+
   // Global Keyboard Shortcuts (Ctrl+Z, Ctrl+Y, Cmd+Z, Cmd+Shift+Z, Lock, Z-Order)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -975,12 +1007,22 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
         typeof navigator !== 'undefined' &&
         /Mac|iPod|iPhone|iPad/.test(navigator.platform);
       const modKey = isMac ? e.metaKey : e.ctrlKey;
+      const isLaserOnlyStudent =
+        role === 'student' && Boolean(permissions.laserPointerOnly) && !isStudentReadOnly;
 
       if (!modKey) {
-        if (e.key === 'v' || e.key === 'V') {
-          setActiveTool('select');
-        } else if (e.key === 'h' || e.key === 'H') {
+        if (e.key === 'h' || e.key === 'H') {
           setActiveTool('pan');
+        } else if (e.key === 'v' || e.key === 'V') {
+          if (!isLaserOnlyStudent) {
+            setActiveTool('select');
+          }
+        } else if (isStudentReadOnly) {
+          return;
+        } else if (e.key === 'l' || e.key === 'L') {
+          setActiveTool('laser');
+        } else if (isLaserOnlyStudent) {
+          return;
         } else if (e.key === 'p' || e.key === 'P') {
           setActiveTool('pen');
         } else if (e.key === 'b' || e.key === 'B') {
@@ -991,9 +1033,11 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
           setActiveTool('text');
         } else if (e.key === 's' || e.key === 'S') {
           setActiveTool('sticky');
-        } else if (e.key === 'l' || e.key === 'L') {
-          setActiveTool('laser');
         }
+        return;
+      }
+
+      if (isStudentReadOnly || isLaserOnlyStudent) {
         return;
       }
 
@@ -1411,6 +1455,11 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
 
   // Screen Share Control (Standard Native Browser getDisplayMedia capture)
   const handleToggleScreenShare = useCallback(async () => {
+    // Enforce teacher screen share permission lock on student clients
+    if (role === 'student' && !isScreenShareAllowedForStudents && !isScreenSharing && !localScreenStream) {
+      return;
+    }
+
     // If currently sharing, stop it cleanly
     if (isScreenSharing || localScreenStream) {
       await handleStopScreenShare();
@@ -1472,7 +1521,7 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
     } else {
       console.warn('Screen sharing (getDisplayMedia) is not supported in this browser environment.');
     }
-  }, [isScreenSharing, localScreenStream, handleStopScreenShare, openScreenShareTab, mediaSession, whiteboardAdapter, userId, localName]);
+  }, [role, isScreenShareAllowedForStudents, isScreenSharing, localScreenStream, handleStopScreenShare, openScreenShareTab, mediaSession, whiteboardAdapter, userId, localName]);
 
   // Page Navigation Handlers
   const handlePageChange = (pageNum: number) => {
@@ -1517,6 +1566,18 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
     }
     // 2. Add page in manager and switch active state
     const newPage = pageManagerRef.current.addPage();
+    if (permissions.isLockedGlobally) {
+      pageManagerRef.current.setPageLocked(newPage.id, true);
+      const nextPerms: WhiteboardPermissions = {
+        ...permissions,
+        tabLocks: {
+          ...(permissions.tabLocks || {}),
+          [newPage.id]: true,
+        },
+      };
+      setPermissions(nextPerms);
+      whiteboardAdapter?.broadcastPermissions(nextPerms).catch(() => {});
+    }
     setPages(pageManagerRef.current.getAllPages());
     const nextIdx = pageManagerRef.current.getPageCount();
     setCurrentPageIndex(nextIdx);
@@ -1617,18 +1678,42 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
     const targetPage = pageManagerRef.current.getPageById(pageId);
     if (!targetPage) return;
 
-    const nextLockState = !targetPage.isLocked;
-    targetPage.isLocked = nextLockState;
-    setPages([...pageManagerRef.current.getAllPages()]);
+    const currentlyLocked = Boolean(
+      permissions.isLockedGlobally ||
+        targetPage.isLocked ||
+        permissions.tabLocks?.[pageId]
+    );
+    const nextLockState = !currentlyLocked;
 
-    const nextTabLocks = {
-      ...(permissions.tabLocks || {}),
-      [pageId]: nextLockState,
-    };
-    const nextPerms = {
-      ...permissions,
-      tabLocks: nextTabLocks,
-    };
+    let nextPerms: WhiteboardPermissions;
+    if (permissions.isLockedGlobally && !nextLockState) {
+      // Unlocking a single tab while Global Lock is active:
+      // disable global lock while keeping all other tabs locked
+      const allPages = pageManagerRef.current.getAllPages();
+      const nextTabLocks: Record<string, boolean> = { ...(permissions.tabLocks || {}) };
+      allPages.forEach((p) => {
+        const shouldLock = p.id !== pageId;
+        pageManagerRef.current.setPageLocked(p.id, shouldLock);
+        nextTabLocks[p.id] = shouldLock;
+      });
+      nextPerms = {
+        ...permissions,
+        isLockedGlobally: false,
+        tabLocks: nextTabLocks,
+      };
+    } else {
+      pageManagerRef.current.setPageLocked(pageId, nextLockState);
+      const nextTabLocks = {
+        ...(permissions.tabLocks || {}),
+        [pageId]: nextLockState,
+      };
+      nextPerms = {
+        ...permissions,
+        tabLocks: nextTabLocks,
+      };
+    }
+
+    setPages(pageManagerRef.current.getAllPages());
     setPermissions(nextPerms);
 
     whiteboardAdapter?.broadcastCustomEvent?.('tab-lock-update', {
@@ -1637,7 +1722,8 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
     });
     whiteboardAdapter?.broadcastPermissions(nextPerms).catch(() => {});
     schedulePersist(nextPerms);
-  }, [role, permissions, schedulePersist, whiteboardAdapter]);
+    propOnPermissionsChange?.(nextPerms);
+  }, [role, permissions, schedulePersist, whiteboardAdapter, propOnPermissionsChange]);
 
   // Meeting Controls: Mute All Students
   const handleMuteAll = useCallback(() => {
@@ -1665,7 +1751,20 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
 
   // Permission Handlers (Authoritative Teacher)
   const handleToggleGlobalLock = (locked: boolean) => {
-    const nextPerms = { ...permissions, isLockedGlobally: locked };
+    pageManagerRef.current.setAllPagesLocked(locked);
+    const updatedPages = pageManagerRef.current.getAllPages();
+    setPages(updatedPages);
+
+    const nextTabLocks: Record<string, boolean> = { ...(permissions.tabLocks || {}) };
+    updatedPages.forEach((p) => {
+      nextTabLocks[p.id] = locked;
+    });
+
+    const nextPerms: WhiteboardPermissions = {
+      ...permissions,
+      isLockedGlobally: locked,
+      tabLocks: nextTabLocks,
+    };
     setPermissions(nextPerms);
     whiteboardAdapter?.broadcastPermissions(nextPerms).catch(() => {});
     schedulePersist(nextPerms);
@@ -1978,22 +2077,6 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
       isRemoteCameraOff,
     ]
   );
-
-  // Active page resolution & strict multi-page document isolation
-  const currentActivePageId =
-    pages[currentPageIndex - 1]?.id ||
-    pageManagerRef.current.getActivePageId() ||
-    pages[0]?.id ||
-    'page-1';
-
-  const activeWhiteboardPage = useMemo(() => {
-    return (
-      pages.find((p) => p.id === currentActivePageId) ||
-      pageManagerRef.current.getPageById(currentActivePageId) ||
-      pages[currentPageIndex - 1] ||
-      null
-    );
-  }, [pages, currentActivePageId, currentPageIndex]);
 
   // Strict conditional rendering: PDF navigator ONLY renders if the current active whiteboard has a multi-page document loaded
   const hasActiveMultiPageDocument = Boolean(
@@ -2476,14 +2559,13 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
             onRenameTab={handleRenamePage}
             onToggleLockTab={handleToggleTabLock}
             isTeacher={role === 'teacher'}
+            isGloballyLocked={Boolean(permissions.isLockedGlobally)}
+            tabLocks={permissions.tabLocks}
           />
           <WhiteboardStage
             role={role}
-            readOnly={
-              role === 'student' &&
-              (sessionStatus === 'waiting' ||
-                Boolean(activeWhiteboardPage?.isLocked || permissions.tabLocks?.[currentActivePageId]))
-            }
+            readOnly={isStudentReadOnly}
+            activePageId={currentActivePageId}
             userId={userId}
             userName={localName}
             activeTool={activeTool}
@@ -2584,6 +2666,7 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
           isMicMuted={isMicMuted}
           isCameraOff={isCameraOff}
           isScreenSharing={isScreenSharing}
+          isScreenShareDisabled={role === 'student' && !isScreenShareAllowedForStudents}
           onToggleMic={handleToggleMic}
           onToggleCamera={handleToggleCamera}
           onToggleScreenShare={handleToggleScreenShare}

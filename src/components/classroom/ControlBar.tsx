@@ -7,6 +7,7 @@ export interface ControlBarProps {
   isMicMuted?: boolean;
   isCameraOff?: boolean;
   isScreenSharing?: boolean;
+  isScreenShareDisabled?: boolean;
   onToggleMic?: () => void;
   onToggleCamera?: () => void;
   onToggleScreenShare?: () => void;
@@ -46,6 +47,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   isMicMuted = false,
   isCameraOff = false,
   isScreenSharing = false,
+  isScreenShareDisabled = false,
   onToggleMic,
   onToggleCamera,
   onToggleScreenShare,
@@ -298,9 +300,29 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           data-testid="toggle-screenshare-btn"
           variant={isScreenSharing ? 'active' : 'default'}
           size="md"
-          aria-label={isScreenSharing ? 'Stop sharing screen' : 'Share screen'}
-          onClick={onToggleScreenShare}
-          className="rounded-xl px-3.5 sm:px-4"
+          disabled={isScreenShareDisabled}
+          aria-disabled={isScreenShareDisabled}
+          aria-label={
+            isScreenShareDisabled
+              ? 'Screen sharing disabled by teacher'
+              : isScreenSharing
+                ? 'Stop sharing screen'
+                : 'Share screen'
+          }
+          title={
+            isScreenShareDisabled
+              ? 'Screen sharing is disabled by the teacher'
+              : isScreenSharing
+                ? 'Stop sharing screen'
+                : 'Share screen'
+          }
+          onClick={() => {
+            if (isScreenShareDisabled) return;
+            onToggleScreenShare?.();
+          }}
+          className={`rounded-xl px-3.5 sm:px-4 ${
+            isScreenShareDisabled ? 'opacity-40 cursor-not-allowed pointer-events-auto' : ''
+          }`}
         >
           <BlurIcon activeKey={isScreenSharing}>
             <Monitor
