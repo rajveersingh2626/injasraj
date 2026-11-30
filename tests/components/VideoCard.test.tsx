@@ -160,7 +160,7 @@ describe('VideoCard Component', () => {
       expect(screen.getByTestId('avatar-initials').textContent).toBe('DM');
       expect(screen.getByTestId('avatar-participant-name').textContent).toBe('David Miller');
       expect(screen.getByTestId('avatar-camera-off-icon')).toBeInTheDocument();
-      expect(screen.getByText(/Camera is turned off/i)).toBeInTheDocument();
+      expect(screen.getByText(/Camera Off/i)).toBeInTheDocument();
     });
 
     it('displays custom avatar image when avatarUrl is provided', () => {

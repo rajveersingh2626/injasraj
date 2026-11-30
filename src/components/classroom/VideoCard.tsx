@@ -83,18 +83,18 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     } catch {}
   };
 
-  // Determine if video is disabled/off
-  // Explicit props take precedence; fallback to track enabled state or stream video tracks
+  // Determine if video is disabled/off:
+  // If explicit off flag is true OR there is no live/enabled video track in stream/track, show avatar fallback
+  const hasLiveVideoTrack = Boolean(
+    track
+      ? track.enabled && track.readyState !== 'ended'
+      : stream?.getVideoTracks?.().some((t) => t.enabled && t.readyState !== 'ended')
+  );
+
   const isVideoDisabled =
-    isCameraOff !== undefined
-      ? isCameraOff
-      : isVideoOff !== undefined
-      ? isVideoOff
-      : track !== undefined
-      ? !track || !track.enabled
-      : stream !== undefined
-      ? !stream || !stream.getVideoTracks().some((t) => t.enabled)
-      : true;
+    isCameraOff === true ||
+    isVideoOff === true ||
+    !hasLiveVideoTrack;
 
   // Attach stream or track to video element and handle tablet autoplay unlock
   useEffect(() => {
@@ -192,9 +192,9 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       {isVideoDisabled && (
         <div
           data-testid="avatar-fallback"
-          className="absolute inset-0 flex flex-col items-center justify-center bg-[#101016] p-4 text-center z-10 select-none"
+          className="absolute inset-0 flex flex-col items-center justify-center bg-zinc-950 p-3 text-center z-10 select-none"
         >
-          <div className="relative flex items-center justify-center w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-tr from-indigo-900/60 to-zinc-800/80 border border-white/10 shadow-xl mb-3">
+          <div className="relative flex items-center justify-center w-14 h-14 sm:w-20 sm:h-20 rounded-full bg-gradient-to-tr from-indigo-900/70 to-zinc-800/90 border border-zinc-700/60 shadow-xl mb-2">
             {avatarUrl ? (
               <img
                 src={avatarUrl}
@@ -204,26 +204,32 @@ export const VideoCard: React.FC<VideoCardProps> = ({
             ) : (
               <span
                 data-testid="avatar-initials"
-                className="text-2xl sm:text-3xl font-semibold text-zinc-200"
+                className="text-lg sm:text-2xl font-semibold text-zinc-100"
               >
                 {getInitials(participantName)}
               </span>
             )}
             <span
               data-testid="avatar-camera-off-icon"
-              className="absolute bottom-0 right-0 p-1.5 rounded-full bg-rose-500/90 border border-white/20 text-white shadow"
-              title="Camera off"
+              className="absolute -bottom-0.5 -right-0.5 p-1 rounded-full bg-rose-500/90 border border-zinc-900 text-white shadow"
+              title="Camera Off"
             >
-              <VideoOff className="w-3.5 h-3.5" />
+              <VideoOff className="w-3 h-3" />
             </span>
           </div>
           <span
             data-testid="avatar-participant-name"
-            className="text-sm font-medium text-zinc-200 max-w-[85%] truncate"
+            className="text-xs sm:text-sm font-medium text-zinc-100 max-w-[85%] truncate"
           >
             {participantName}
           </span>
-          <span className="text-xs text-zinc-500 mt-0.5">Camera is turned off</span>
+          <span
+            data-testid="camera-off-pill"
+            className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-[10px] font-medium text-zinc-400"
+          >
+            <VideoOff className="w-2.5 h-2.5 text-rose-400" />
+            <span>Camera Off</span>
+          </span>
         </div>
       )}
 
