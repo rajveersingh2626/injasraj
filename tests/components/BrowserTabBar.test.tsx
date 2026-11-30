@@ -206,4 +206,81 @@ describe('BrowserTabBar Component (Chrome/Arc-style Whiteboard Tabs)', () => {
       expect(screen.getByTestId(`locked-indicator-${p.id}`)).toBeInTheDocument();
     });
   });
+
+  it('collapses overflowing tabs into responsive dropdown on narrow viewports and moves selected tab into view', () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 600 });
+
+    const manyPages: WhiteboardPage[] = [
+      ...mockPages,
+      { id: 'page-4', pageNumber: 4, title: 'Quiz Review', canvasJson: {} },
+    ];
+    const onSelect = vi.fn();
+
+    const { rerender } = render(
+      <BrowserTabBar
+        pages={manyPages}
+        activePageId="page-1"
+        onSelectTab={onSelect}
+        onAddTab={vi.fn()}
+        isTeacher={true}
+      />
+    );
+
+    // At 600px width, capacity is 2 visible tabs; 2 overflow
+    expect(screen.getByTestId('tab-page-1')).toBeInTheDocument();
+    expect(screen.getByTestId('tab-page-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('tab-page-3')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tab-page-4')).not.toBeInTheDocument();
+
+    const trigger = screen.getByTestId('tab-overflow-trigger');
+    expect(trigger).toBeInTheDocument();
+    expect(trigger.textContent).toContain('+2 more');
+
+    // Open dropdown and select page-4
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('tab-overflow-menu')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('overflow-tab-page-4'));
+    expect(onSelect).toHaveBeenCalledWith('page-4');
+
+    // When activePageId becomes page-4, it moves into the visible tab slot
+    rerender(
+      <BrowserTabBar
+        pages={manyPages}
+        activePageId="page-4"
+        onSelectTab={onSelect}
+        onAddTab={vi.fn()}
+        isTeacher={true}
+      />
+    );
+    expect(screen.getByTestId('tab-page-4')).toBeInTheDocument();
+
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: originalInnerWidth });
+  });
+
+  it('shows the active page clearly with lock indicator in dropdown for students', () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 420 });
+
+    render(
+      <BrowserTabBar
+        pages={mockPages}
+        activePageId="page-2"
+        onSelectTab={vi.fn()}
+        onAddTab={vi.fn()}
+        isTeacher={false}
+        tabLocks={{ 'page-2': true }}
+      />
+    );
+
+    // At 420px width, 1 visible tab (the active tab page-2), 2 overflow
+    expect(screen.getByTestId('tab-page-2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('tab-overflow-trigger'));
+    const activeItem = screen.getByTestId('overflow-tab-page-2');
+    expect(activeItem.getAttribute('data-active')).toBe('true');
+    expect(screen.getByTestId('overflow-locked-indicator-page-2')).toBeInTheDocument();
+
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: originalInnerWidth });
+  });
 });

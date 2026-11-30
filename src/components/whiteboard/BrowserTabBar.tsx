@@ -1,6 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Plus, X, FileText, Lock, Unlock, Monitor } from 'lucide-react';
+import { Plus, X, FileText, Lock, Unlock, Monitor, ChevronDown, Check } from 'lucide-react';
 import { WhiteboardPage } from '../../types/whiteboard';
+
+export function getMaxVisibleTabs(viewportWidth: number): number {
+  if (viewportWidth < 520) return 1;
+  if (viewportWidth < 768) return 2;
+  if (viewportWidth < 1024) return 3;
+  return 5;
+}
 
 export interface BrowserTabBarProps {
   pages: WhiteboardPage[];
@@ -29,7 +36,76 @@ export const BrowserTabBar: React.FC<BrowserTabBarProps> = ({
 }) => {
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
+  const [isOverflowOpen, setIsOverflowOpen] = useState(false);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1024
+  );
   const inputRef = useRef<HTMLInputElement>(null);
+  const overflowRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => {
+      setViewportWidth(window.innerWidth);
+    };
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (!isOverflowOpen) return;
+    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+      if (overflowRef.current && !overflowRef.current.contains(e.target as Node)) {
+        setIsOverflowOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOverflowOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOverflowOpen]);
+
+  const maxVisibleTabs = getMaxVisibleTabs(viewportWidth);
+  const hasOverflow = pages.length > maxVisibleTabs;
+
+  const { visiblePages, overflowPages } = React.useMemo(() => {
+    if (!hasOverflow) {
+      return { visiblePages: pages, overflowPages: [] as WhiteboardPage[] };
+    }
+    const initialVisible = pages.slice(0, maxVisibleTabs);
+    const activeInInitial = initialVisible.some((p) => p.id === activePageId);
+    if (activeInInitial) {
+      return {
+        visiblePages: initialVisible,
+        overflowPages: pages.slice(maxVisibleTabs),
+      };
+    }
+    const activePage = pages.find((p) => p.id === activePageId);
+    if (!activePage) {
+      return {
+        visiblePages: initialVisible,
+        overflowPages: pages.slice(maxVisibleTabs),
+      };
+    }
+    const nextVisible = [...pages.slice(0, Math.max(0, maxVisibleTabs - 1)), activePage];
+    const visibleIds = new Set(nextVisible.map((p) => p.id));
+    return {
+      visiblePages: nextVisible,
+      overflowPages: pages.filter((p) => !visibleIds.has(p.id)),
+    };
+  }, [pages, activePageId, maxVisibleTabs, hasOverflow]);
+
+  const dropdownPages = isTeacher ? overflowPages : pages;
 
   useEffect(() => {
     if (editingTabId && inputRef.current) {
@@ -65,11 +141,11 @@ export const BrowserTabBar: React.FC<BrowserTabBarProps> = ({
 
   return (
     <div
-      className="flex items-center w-full px-2 pt-1 gap-1 bg-zinc-100/90 border-b border-zinc-200/80 select-none overflow-x-auto no-scrollbar"
+      className="flex items-center w-full px-2 pt-1 gap-1 bg-zinc-100/90 border-b border-zinc-200/80 select-none overflow-visible"
       data-testid="browser-tab-bar"
     >
       <div className="flex items-center gap-1 min-w-0 flex-1">
-        {pages.map((page, idx) => {
+        {visiblePages.map((page, idx) => {
           const isActive = page.id === activePageId;
           const isEditing = editingTabId === page.id;
           const isScreenShare = Boolean(page.isScreenShareTab);
@@ -183,12 +259,90 @@ export const BrowserTabBar: React.FC<BrowserTabBarProps> = ({
           );
         })}
 
+        {hasOverflow && (
+          <div className="relative shrink-0" ref={overflowRef}>
+            <button
+              type="button"
+              onClick={() => setIsOverflowOpen((prev) => !prev)}
+              aria-label="More pages"
+              aria-haspopup="menu"
+              aria-expanded={isOverflowOpen}
+              data-testid="tab-overflow-trigger"
+              className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/70 rounded-t-lg transition-colors duration-150 cursor-pointer active:scale-[0.97]"
+              style={{ touchAction: 'manipulation' }}
+              title="View all pages"
+            >
+              <span>+{overflowPages.length} more</span>
+              <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+            </button>
+
+            {isOverflowOpen && (
+              <div
+                role="menu"
+                aria-label="Pages Menu"
+                data-testid="tab-overflow-menu"
+                className="absolute right-0 top-full mt-1 w-60 max-h-72 overflow-y-auto rounded-xl border border-zinc-200 bg-white/95 backdrop-blur-md shadow-xl z-50 p-1"
+              >
+                {dropdownPages.map((page, idx) => {
+                  const isActive = page.id === activePageId;
+                  const isScreenShare = Boolean(page.isScreenShareTab);
+                  const isTabLocked = Boolean(
+                    isGloballyLocked || page.isLocked || tabLocks?.[page.id]
+                  );
+
+                  return (
+                    <button
+                      key={page.id}
+                      type="button"
+                      role="menuitem"
+                      data-testid={`overflow-tab-${page.id}`}
+                      data-active={isActive}
+                      onClick={() => {
+                        if (isTeacher) {
+                          onSelectTab(page.id);
+                          setIsOverflowOpen(false);
+                        }
+                      }}
+                      className={`w-full flex items-center gap-2 px-2.5 py-2 text-xs rounded-lg text-left transition-colors ${
+                        isTeacher ? 'cursor-pointer' : 'cursor-default'
+                      } ${
+                        isActive
+                          ? 'bg-amber-50 text-amber-900 font-semibold'
+                          : 'text-zinc-700 hover:bg-zinc-100'
+                      }`}
+                    >
+                      {isScreenShare ? (
+                        <Monitor className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-sky-600' : 'text-zinc-400'}`} />
+                      ) : (
+                        <FileText className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-amber-600' : 'text-zinc-400'}`} />
+                      )}
+                      <span className="truncate flex-1">
+                        {page.title || `Page ${idx + 1}`}
+                      </span>
+                      {isActive && <Check className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
+                      {isTabLocked && (
+                        <span
+                          data-testid={`overflow-locked-indicator-${page.id}`}
+                          className="flex items-center text-rose-500 shrink-0"
+                          title="Locked by tutor"
+                        >
+                          <Lock className="w-3 h-3 text-rose-500" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {isTeacher && (
           <button
             type="button"
             onClick={onAddTab}
             aria-label="New whiteboard tab"
-            className="flex items-center justify-center p-1.5 text-zinc-500 hover:text-amber-600 hover:bg-zinc-200/60 rounded-md transition-all duration-150 active:scale-95"
+            className="flex items-center justify-center p-1.5 text-zinc-500 hover:text-amber-600 hover:bg-zinc-200/60 rounded-md transition-all duration-150 active:scale-95 shrink-0"
             title="Add New Whiteboard Tab"
           >
             <Plus className="w-3.5 h-3.5" />
