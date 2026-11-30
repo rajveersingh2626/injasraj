@@ -77,6 +77,30 @@ import {
 
 export type WorkspaceMode = 'classroom' | 'whiteboard';
 
+function playChatNotificationChime(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioCtx =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.08);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.24);
+    setTimeout(() => {
+      ctx.close?.().catch(() => {});
+    }, 300);
+  } catch {}
+}
+
 export interface ClassroomWorkspaceProps {
   roomId?: string;
   role?: 'teacher' | 'student';
@@ -752,10 +776,20 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
           }
         }
       } else if (eventName === 'chat-message') {
-        if (payload && payload.id && payload.senderId !== userId) {
-          setMessages((prev) => [...prev, payload]);
+        const ChatMsgSchema = z.object({
+          id: z.string().min(1),
+          senderId: z.string().min(1),
+          senderName: z.string().min(1),
+          senderRole: z.enum(['teacher', 'student']),
+          text: z.string().min(1),
+          timestamp: z.union([z.string(), z.number()]),
+        });
+        const parsed = ChatMsgSchema.safeParse(payload);
+        if (parsed.success && parsed.data.senderId !== userId) {
+          setMessages((prev) => [...prev, parsed.data as ChatMessage]);
           if (isSidePanelCollapsed || studioActiveTab !== 'chat') {
             setUnreadChatCount((prev) => prev + 1);
+            playChatNotificationChime();
           }
         }
       } else if (eventName === 'tab-lock-update') {
