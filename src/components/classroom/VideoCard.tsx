@@ -256,56 +256,60 @@ export const VideoCard: React.FC<VideoCardProps> = ({
         </div>
       )}
 
-      {/* Bottom Name & Audio Indicator Badge */}
+      {/* Unified Bottom Overlay Bar (Name + Role Badge + Controls Dock) */}
       <div
-        data-testid="participant-badge-container"
-        className="absolute bottom-2.5 left-2.5 z-20 flex items-center gap-2 max-w-[calc(100%-7rem)]"
+        data-testid="video-bottom-overlay"
+        className="absolute inset-x-2 bottom-2 z-20 flex items-center justify-between gap-2 pointer-events-none"
       >
         <div
-          data-testid="participant-name-badge"
-          className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-black/70 border border-white/10 backdrop-blur-md text-zinc-100 text-xs font-medium truncate"
+          data-testid="participant-badge-container"
+          className="flex items-center min-w-0 flex-1 pointer-events-auto"
         >
-          {/* Audio Activity / Muted Indicator */}
-          {isAudioMuted ? (
-            <span data-testid="audio-muted-badge" title="Muted">
-              <MicOff className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-            </span>
-          ) : isAudioActive ? (
-            <span
-              data-testid="audio-activity-indicator"
-              title="Speaking"
-              className="flex items-center gap-0.5"
-            >
-              <span className="w-0.5 h-2 bg-emerald-400 rounded-full animate-pulse" />
-              <span className="w-0.5 h-3 bg-emerald-400 rounded-full animate-pulse delay-75" />
-              <span className="w-0.5 h-2 bg-emerald-400 rounded-full animate-pulse delay-150" />
-            </span>
-          ) : (
-            <span data-testid="audio-idle-badge" title="Microphone Active">
-              <Mic className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-            </span>
-          )}
+          <div
+            data-testid="participant-name-badge"
+            className="flex items-center gap-1.5 min-w-0 max-w-full px-2 py-1 rounded-xl bg-black/75 border border-white/10 backdrop-blur-md text-zinc-100 text-xs font-medium"
+          >
+            {/* Audio Activity / Muted Indicator */}
+            {isAudioMuted ? (
+              <span data-testid="audio-muted-badge" title="Muted" className="shrink-0">
+                <MicOff className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              </span>
+            ) : isAudioActive ? (
+              <span
+                data-testid="audio-activity-indicator"
+                title="Speaking"
+                className="flex items-center gap-0.5 shrink-0"
+              >
+                <span className="w-0.5 h-2 bg-emerald-400 rounded-full animate-pulse" />
+                <span className="w-0.5 h-3 bg-emerald-400 rounded-full animate-pulse delay-75" />
+                <span className="w-0.5 h-2 bg-emerald-400 rounded-full animate-pulse delay-150" />
+              </span>
+            ) : (
+              <span data-testid="audio-idle-badge" title="Microphone Active" className="shrink-0">
+                <Mic className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              </span>
+            )}
 
-          <span data-testid="participant-name" className="truncate text-[11px]">
-            {participantName} {isLocal && '(You)'}
-          </span>
-
-          {roleBadge && (
-            <span
-              data-testid="participant-role-badge"
-              className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded bg-amber-500/25 border border-amber-500/40 text-amber-300 shrink-0"
-            >
-              {roleBadge}
+            <span data-testid="participant-name" className="min-w-0 truncate text-[11px]">
+              {participantName} {isLocal && '(You)'}
             </span>
-          )}
+
+            {roleBadge && (
+              <span
+                data-testid="participant-role-badge"
+                className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-500/40 text-amber-300 shrink-0 whitespace-nowrap"
+              >
+                {roleBadge}
+              </span>
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* Direct Controls Dock on/under video */}
-      <div
-        data-testid={`video-controls-dock-${participantName}`}
-        className="absolute bottom-2 right-2 z-20 flex items-center gap-1 p-1 rounded-xl bg-black/70 border border-white/10 backdrop-blur-md shadow-md"
-      >
+        {/* Direct Controls Dock */}
+        <div
+          data-testid={`video-controls-dock-${participantName}`}
+          className="flex items-center gap-1 p-1 rounded-xl bg-black/75 border border-white/10 backdrop-blur-md shadow-md shrink-0 pointer-events-auto"
+        >
         {isLocal ? (
           <>
             {onToggleMic && (
@@ -409,6 +413,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
             )}
           </>
         )}
+        </div>
       </div>
     </div>
   );
