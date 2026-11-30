@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { z } from 'zod';
 import {
   Presentation,
   LayoutGrid,
@@ -253,6 +254,7 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
   const [canRedo, setCanRedo] = useState<boolean>(false);
 
   // Background Canvas Grid Pattern State
+  const [stageAspect, setStageAspect] = useState<'portrait' | '16:9'>('portrait');
   const [currentGrid, setCurrentGrid] = useState<GridPatternType>('blank');
   // Default active tool: Cursor / Select (prevents accidental stray marks on load)
   const [activeTool, setActiveTool] = useState<WhiteboardToolType>('select');
@@ -758,6 +760,13 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
         setIsChatEnabledForStudents(Boolean(payload?.enabled));
       } else if (eventName === 'timer-state') {
         setRemoteTimerState(payload);
+      } else if (eventName === 'orientation-change') {
+        const parsed = z
+          .object({ orientation: z.enum(['portrait', '16:9']) })
+          .safeParse(payload);
+        if (parsed.success) {
+          setStageAspect(parsed.data.orientation);
+        }
       } else if (eventName === 'viewport-change') {
         setRemoteViewport(payload);
       } else if (eventName === 'session-status-update') {
@@ -2281,6 +2290,30 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
             </span>
           ) : null}
 
+          {role === 'teacher' && (
+            <button
+              type="button"
+              data-testid="toggle-orientation-btn"
+              onClick={() => {
+                setStageAspect((prev) => {
+                  const next = prev === 'portrait' ? '16:9' : 'portrait';
+                  whiteboardAdapter?.broadcastCustomEvent?.('orientation-change', {
+                    orientation: next,
+                  });
+                  return next;
+                });
+              }}
+              title={
+                stageAspect === '16:9'
+                  ? 'Switch to Portrait (A4 / 9:16)'
+                  : 'Switch to Landscape (16:9)'
+              }
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700 border border-zinc-200 transition-colors cursor-pointer"
+            >
+              <span>{stageAspect === '16:9' ? 'Landscape 16:9' : 'Portrait A4'}</span>
+            </button>
+          )}
+
           <button
             type="button"
             data-testid="toggle-timer-btn"
@@ -2576,6 +2609,7 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
           />
           <WhiteboardStage
             role={role}
+            stageAspect={stageAspect}
             readOnly={isStudentReadOnly}
             activePageId={currentActivePageId}
             userId={userId}
