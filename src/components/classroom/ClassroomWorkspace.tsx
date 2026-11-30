@@ -2533,7 +2533,7 @@ export const ClassroomWorkspace: React.FC<ClassroomWorkspaceProps> = ({
           {role === 'student' && sessionStatus === 'waiting' && (
             <div
               data-testid="student-waiting-room"
-              className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-stone-950/85 backdrop-blur-md text-stone-200"
+              className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-zinc-950 text-zinc-100"
             >
               <div className="w-12 h-12 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 animate-pulse mb-3">
                 <Clock className="w-6 h-6" />
