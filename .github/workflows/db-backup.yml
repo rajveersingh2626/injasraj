@@ -33,7 +33,13 @@ jobs:
       - name: Run Logical Database Dump (pg_dump)
         env:
           DATABASE_URL: ${{ secrets.SUPABASE_DIRECT_DB_URL }}
+          PGSSLMODE: require
         run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::SUPABASE_DIRECT_DB_URL secret is not configured."
+            exit 1
+          fi
+
           BACKUP_FILE="/tmp/backups/injasraj_$(date +'%Y%m%d_%H%M%S').dump"
           echo "BACKUP_FILE=$BACKUP_FILE" >> $GITHUB_ENV
           
@@ -50,6 +56,11 @@ jobs:
         env:
           PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
         run: |
+          if [ -z "$PASSPHRASE" ]; then
+            echo "::error::BACKUP_ENCRYPTION_PASSPHRASE secret is not configured."
+            exit 1
+          fi
+
           gpg --symmetric \
             --cipher-algo AES256 \
             --batch \
